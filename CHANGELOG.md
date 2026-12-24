@@ -1,0 +1,19 @@
+# Changelog
+
+## 1.4.3 — Initial Public Release
+
+_2026-12-24_
+
+### Added
+
+- **Missing-buff row**: scans your bags and shows consumables whose buff is not active, grouped side by side into Elixir, Flask, Food, Potion, Scroll, Weapon, and Custom sections with counts in each header
+- **One-click use**: left-click an icon to use the item through secure action buttons; right-click an icon to hide that item
+- **Custom items**: drop an item onto the row or the options window to add it as a Custom item; right-click a custom item in the options list to remove it
+- **Well Fed rule**: any active "Well Fed" aura covers all stat foods so they leave the row until the aura is gone
+- **Weapon stones**: sharpening stones and weightstones show only while a weapon has no temporary enchant and apply to the unenchanted weapon when clicked
+- **BuffTap-style alerts**: 8 selectable game sounds, Master/SFX channel, 5–60 second minimum interval, 3 second silence after login, and alerts only when the missing set changes (never while dead, hidden, or resting)
+- **Icon indications**: none, gold border, pulsing border, soft glow, and heartbeat glow
+- **Edit Mode integration**: draggable element, grid snapping with red guide lines, mock-up content while editing, blue highlight box, hover glow with "Click to edit", yellow selected box, and an element settings window
+- **Settings window**: per-item show/hide checkboxes, alert sound and channel controls, sound preview, indication and icon-size controls, X/Y position sliders, scale, lock position, hide in rest zones, and reset
+- **Slash commands**: `/ccheck`, `/ccheck options` / `config`, `/ccheck reset`, `/ccheck move`, `/ccheck debug`, `/ccheck test`, `/ccheck alert`, `/ccheck interval`, `/ccheck channel`, `/ccheck sound`, `/ccheck effect`, and `/ccheck size`
+- **Combat-safe and silent**: refreshes wait for combat to end, icons grey out while in combat, and the addon prints nothing on login or reload
