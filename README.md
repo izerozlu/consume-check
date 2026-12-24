@@ -98,7 +98,7 @@ All chat commands use `/ccheck`. Everything can also be changed from the Edit Mo
 | `ConsumeCheck.toc` | Addon manifest (`Interface: 16001`, version, icon, per-character SavedVariables). |
 | `ConsumeCheck.lua` | All addon code in a single file. |
 | `Textures/Editmode/*.blp` | Blizzard Edit Mode nine-slice textures used for the selection and hover boxes. |
-| `tests/harness.lua` | Headless acceptance tests (104 checks). |
+| `assets/image.jpeg` | Project listing icon for GitHub/CurseForge (not loaded by the game). |
 | `AGENTS.md` | Development guide, invariants, and publishing rules. |
 | `build.mjs` | Version bump and publish archive builder. |
 | `ConsumeCheck.zip` | Publish archive containing only runtime files (git-ignored). |
@@ -108,11 +108,8 @@ All chat commands use `/ccheck`. Everything can also be changed from the Edit Mo
 
 ## Development
 
-Run the test suite (requires LuaJIT or Lua 5.1):
-
-```sh
-luajit tests/harness.lua
-```
+There is no automated test suite; verify changes in-game with `/reload` and
+`/ccheck debug`.
 
 Build the publish archive (requires Node):
 
@@ -124,4 +121,4 @@ node build.mjs --to 1.4.3    # set an exact version
 node build.mjs --dry-run     # preview the version change
 ```
 
-The script bumps `## Version:` in the `.toc`, rebuilds `ConsumeCheck.zip` from scratch, and verifies the archive contains only `ConsumeCheck.toc`, `ConsumeCheck.lua`, and the four files under `Textures/Editmode/` inside a `ConsumeCheck/` folder. Tests, docs, the build script, git metadata, and the previous archive stay out.
+The script bumps `## Version:` in the `.toc`, rebuilds `ConsumeCheck.zip` from scratch, and verifies the archive contains only `ConsumeCheck.toc`, `ConsumeCheck.lua`, and the four files under `Textures/Editmode/` inside a `ConsumeCheck/` folder. Assets, docs, the build script, git metadata, and the previous archive stay out.

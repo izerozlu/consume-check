@@ -21,8 +21,8 @@ defensive: API shims, type checks, and `pcall` around anything Blizzard-owned.
 | --- | --- |
 | `ConsumeCheck.toc` | Addon metadata. Loads only `ConsumeCheck.lua`. SavedVariables **per character**: `ConsumeCheckDB`. Bump `## Version` on behavior changes. |
 | `ConsumeCheck.lua` | The entire addon (~2400 lines, single file by design). See code map below. |
-| `tests/harness.lua` | Headless acceptance tests. Run: `luajit tests/harness.lua` (from anywhere; it locates the addon relative to itself). Exit code 1 on any failure. **All checks must pass before and after your change.** |
 | `Textures/Editmode/*.blp` | Blizzard's own Edit Mode nine-slice art, extracted from the client: `editmodeui`, `editmodeuivertical`, `editmodeuihighlightbackground` (blue wash), `editmodeuiselectedbackground` (yellow wash). Used for the selection/hover boxes so the element reads like a default one. **Shipped in the publish archive** because the game loads them. |
+| `assets/image.jpeg` | Addon icon for the GitHub/CurseForge project listing (1024x1024). Site asset only — never loaded by the game, excluded from the publish archive. |
 | `build.mjs` | Dev tooling — bumps the version in the `.toc` and builds the publish archive (`node build.mjs`). Not shipped. |
 | `ConsumeCheck.zip` | The publish archive — rebuilt before each release, always kept in this folder (git-ignored). |
 | `README.md` | Repository landing page (GitHub). Not shipped. |
@@ -69,8 +69,6 @@ Manual fallback (equivalent zip rule, if Node is unavailable). From the
 ```sh
 zip -r ConsumeCheck/ConsumeCheck.zip ConsumeCheck \
     -x "ConsumeCheck/ConsumeCheck.zip" \
-    -x "ConsumeCheck/tests" \
-    -x "ConsumeCheck/tests/*" \
     -x "ConsumeCheck/assets" \
     -x "ConsumeCheck/assets/*" \
     -x "ConsumeCheck/DESCRIPTION.md" \
@@ -89,8 +87,8 @@ The first exclusion is essential: rebuilding without it would nest the previous
 zip inside the new one.
 
 Rule of thumb for what goes in: **everything the game loads at runtime** — the
-`.toc`, `.lua`, and the Edit Mode `.blp` textures. Tests, marketing/publish
-assets, dev docs, and the build script stay out.
+`.toc`, `.lua`, and the Edit Mode `.blp` textures. Branding/publish assets, dev
+docs, and the build script stay out.
 
 ### 3. Verify before uploading
 
@@ -112,7 +110,7 @@ ConsumeCheck/Textures/Editmode/editmodeuiselectedbackground.blp
 ConsumeCheck/Textures/Editmode/editmodeuivertical.blp
 ```
 
-Nothing else — no tests, harness, `AGENTS.md`, docs, or build script.
+Nothing else — no assets, docs, `AGENTS.md`, or build script.
 
 ### 4. Where to upload
 
@@ -130,10 +128,11 @@ Nothing else — no tests, harness, `AGENTS.md`, docs, or build script.
 - Keep the key selling points in the description: Edit Mode integration,
   BuffTap-style alerts, the Well Fed rule, weapon stones, combat safety, and
   silent login.
-- There is no custom icon or screenshot asset yet; the `.toc` uses Blizzard's
-  stock `INV_Potion_01` icon. If site assets (icon, banner, screenshots) are
-  added later, put them in `assets/`; they are excluded from the archive unless
-  the `.toc` starts loading one of them.
+- The project listing icon lives at `assets/image.jpeg` and is **not** loaded
+  by the game, so it stays out of the archive; the `.toc` still uses Blizzard's
+  stock `INV_Potion_01` in-game icon. If site assets (banner, screenshots) are
+  added later, put them in `assets/`; they stay out of the archive unless the
+  `.toc` starts loading one of them.
 - Update `DESCRIPTION.md` whenever behavior changes, and keep the top
   `CHANGELOG.md` section consistent with `## Version:` and the release tag.
 
@@ -255,9 +254,8 @@ Engineering invariants:
   explain *why* (client quirks, past bugs), not just what.
 - Match surrounding naming: `PascalCase` functions, `camelCase` locals,
   `UPPER_SNAKE` constants.
-- Add or extend a test in `tests/harness.lua` for every behavior change; the
-  harness mocks the WoW UI with real geometry math (6 px per character font
-  widths, top-down coordinates) and drives the addon's real code. Run
-  `luajit tests/harness.lua` — currently 104 checks, all must pass.
+There is no automated test suite. Verify changes in-game with `/reload`,
+`/ccheck`, and `/ccheck debug`. A Lua syntax check (for example `luajit -bl
+ConsumeCheck.lua >/dev/null`) is useful if available.
 - Bump `## Version` in the toc for user-visible changes.
 - Never print on load; chat output only for user actions and errors.

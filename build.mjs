@@ -10,7 +10,7 @@
 //   node build.mjs --dry-run    show the version change without touching anything
 //
 // The archive contains everything the game loads (.toc, .lua and the Edit Mode
-// textures) inside a ConsumeCheck/ folder, with tests, dev docs, this script,
+// textures) inside a ConsumeCheck/ folder, with dev docs, this script,
 // repository assets, the git metadata and the previous archive excluded.
 
 import { readFileSync, writeFileSync, rmSync } from "node:fs";
@@ -26,12 +26,10 @@ const TOC_PATH = join(HERE, TOC_NAME);
 const ZIP_PATH = join(HERE, `${ADDON_NAME}.zip`);
 
 // Mirrors the AGENTS.md zip rule: first entry is essential (otherwise the old
-// zip would be nested inside the new one), then tests, site assets and dev docs.
+// zip would be nested inside the new one), then site assets and dev docs.
 // The dev-tooling entries (.DS_Store, build.mjs) are not game files either.
 const EXCLUDES = [
   `${ADDON_NAME}/${ADDON_NAME}.zip`,
-  `${ADDON_NAME}/tests`,
-  `${ADDON_NAME}/tests/*`,
   `${ADDON_NAME}/assets`,
   `${ADDON_NAME}/assets/*`,
   `${ADDON_NAME}/DESCRIPTION.md`,
