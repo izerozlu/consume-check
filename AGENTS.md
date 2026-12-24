@@ -11,7 +11,8 @@ the addon *BuffTap* (sound when missing items appear, visual indication on the
 icons) and integrates with Blizzard's *Edit Mode* so the row behaves exactly like
 a default UI element: draggable, grid-snapping, with an element settings window.
 
-Target client: **WoW: Forever** (custom client, `## Interface: 16001`). It mixes
+Target client: **WoW: Forever** (custom client, `## Interface: 16002, 16001`
+for game versions 1.60.2 and 1.60.1). It mixes
 old and new WoW APIs and may have a partial Edit Mode. All code must stay
 defensive: API shims, type checks, and `pcall` around anything Blizzard-owned.
 
@@ -49,11 +50,11 @@ by hand and keep the `.toc` version, changelog, and release tag consistent.
 relative to the addon folder):
 
 ```sh
-node build.mjs               # bump patch (1.4.3 -> 1.4.4) and build
+node build.mjs               # bump patch (1.4.4 -> 1.4.5) and build
 node build.mjs patch         # same as above
 node build.mjs minor         # bump minor
 node build.mjs major         # bump major
-node build.mjs --to 1.4.3    # set an exact version (no bump)
+node build.mjs --to 1.4.4    # set an exact version (no bump)
 node build.mjs --dry-run     # preview the version change, write nothing
 ```
 

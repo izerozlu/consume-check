@@ -2,11 +2,11 @@
 // build.mjs — bump the version in the .toc and build the publish archive.
 //
 // Usage (run from anywhere; paths resolve relative to this file):
-//   node build.mjs              bump patch (1.4.3 -> 1.4.4) and build
+//   node build.mjs              bump patch (1.4.4 -> 1.4.5) and build
 //   node build.mjs patch        same as above
-//   node build.mjs minor        bump minor (1.4.3 -> 1.5.0)
-//   node build.mjs major        bump major (1.4.3 -> 2.0.0)
-//   node build.mjs --to 1.4.3   set an exact version (no bump)
+//   node build.mjs minor        bump minor (1.4.4 -> 1.5.0)
+//   node build.mjs major        bump major (1.4.4 -> 2.0.0)
+//   node build.mjs --to 1.4.4   set an exact version (no bump)
 //   node build.mjs --dry-run    show the version change without touching anything
 //
 // The archive contains everything the game loads (.toc, .lua and the Edit Mode
@@ -69,7 +69,7 @@ function parseArgs(argv) {
     } else if (arg === "--to") {
       to = args[++i];
       if (!to || !/^\d+\.\d+\.\d+$/.test(to)) {
-        fail("--to needs an exact version like 1.4.3");
+        fail("--to needs an exact version like 1.4.4");
       }
     } else if (["patch", "minor", "major"].includes(arg)) {
       level = arg;

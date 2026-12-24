@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.4.4 — Game Version 1.60.2
+
+_2026-12-24_
+
+### Added
+
+- Support for game version **1.60.2** (`## Interface: 16002, 16001`); game version 1.60.1 remains supported
+- README, CurseForge description, and release archive updated for both game versions
+
 ## 1.4.3 — Initial Public Release
 
 _2026-12-24_

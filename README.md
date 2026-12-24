@@ -2,7 +2,7 @@
 
 **See the consumables in your bags whose buff you're missing — and rebuff with one click.**
 
-ConsumeCheck is a World of Warcraft addon for the **WoW: Forever** client (`Interface: 16001`). It watches your bags and shows only the potions, elixirs, flasks, food, scrolls, and weapon stones whose buff you do **not** currently have, grouped by type so you can rebuff without digging through your inventory.
+ConsumeCheck is a World of Warcraft addon for the **WoW: Forever** client (versions 1.60.2 and 1.60.1; `Interface: 16002, 16001`). It watches your bags and shows only the potions, elixirs, flasks, food, scrolls, and weapon stones whose buff you do **not** currently have, grouped by type so you can rebuff without digging through your inventory.
 
 ## Features
 
@@ -63,7 +63,7 @@ ConsumeCheck is a World of Warcraft addon for the **WoW: Forever** client (`Inte
 
 ## Requirements
 
-- The **WoW: Forever** client (`Interface: 16001`)
+- The **WoW: Forever** client (versions 1.60.2 and 1.60.1; `Interface: 16002, 16001`)
 - No other addons required
 
 ## Installation
@@ -95,7 +95,7 @@ All chat commands use `/ccheck`. Everything can also be changed from the Edit Mo
 
 | Path | Purpose |
 | --- | --- |
-| `ConsumeCheck.toc` | Addon manifest (`Interface: 16001`, version, icon, per-character SavedVariables). |
+| `ConsumeCheck.toc` | Addon manifest (`Interface: 16002, 16001`, version, icon, per-character SavedVariables). |
 | `ConsumeCheck.lua` | All addon code in a single file. |
 | `Textures/Editmode/*.blp` | Blizzard Edit Mode nine-slice textures used for the selection and hover boxes. |
 | `assets/image.jpeg` | Project listing icon for GitHub/CurseForge (not loaded by the game). |
@@ -117,7 +117,7 @@ Build the publish archive (requires Node):
 node build.mjs               # bump patch and build
 node build.mjs minor         # bump minor
 node build.mjs major         # bump major
-node build.mjs --to 1.4.3    # set an exact version
+node build.mjs --to 1.4.4    # set an exact version
 node build.mjs --dry-run     # preview the version change
 ```
 

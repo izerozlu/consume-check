@@ -2,7 +2,7 @@
 
 **Your missing buffs, ready to click — without digging through your bags.**
 
-ConsumeCheck is a World of Warcraft addon for the **WoW: Forever** client. It scans your bags and shows only the potions, elixirs, flasks, food, scrolls, and weapon stones whose buff you do **not** currently have. They sit in a compact row, grouped by type, so rebuffing takes one click instead of a scavenger hunt.
+ConsumeCheck is a World of Warcraft addon for the **WoW: Forever** client (versions 1.60.2 and 1.60.1). It scans your bags and shows only the potions, elixirs, flasks, food, scrolls, and weapon stones whose buff you do **not** currently have. They sit in a compact row, grouped by type, so rebuffing takes one click instead of a scavenger hunt.
 
 ## What You Get
 
@@ -54,4 +54,4 @@ All commands use `/ccheck`:
 
 ## Compatibility
 
-Built for the **WoW: Forever** client (`Interface: 16001`), with defensive fallbacks for its mix of old and new APIs. No other addons are required. Settings are saved per character. If Edit Mode is missing or partial on your client, the row keeps working and `/ccheck options` tells you whether the settings window can open.
+Built for the **WoW: Forever** client (versions 1.60.2 and 1.60.1; `Interface: 16002 / 16001`), with defensive fallbacks for its mix of old and new APIs. No other addons are required. Settings are saved per character. If Edit Mode is missing or partial on your client, the row keeps working and `/ccheck options` tells you whether the settings window can open.
