@@ -16,7 +16,7 @@ ConsumeCheck is a World of Warcraft addon for the **WoW: Forever** client (versi
 
 - **Well Fed aware** — any active "Well Fed" aura covers all stat foods, so you won't be nagged to eat again.
 - **Weapon stones that make sense** — sharpening stones show only for an eligible unenchanted bladed weapon, weightstones only for a blunt weapon, and clicking applies the stone to the matching weapon slot.
-- **Looks and feels like the default UI** — full Edit Mode integration with grid snapping, red snap guides, selection highlights, and an element settings window.
+- **Looks and feels like the default UI** — full Edit Mode integration with mock-up content matching the live layout, grid snapping, red snap guides, selection highlights, and an element settings window.
 - **BuffTap-style alerts** — an optional sound when missing items appear and a visual indication on each icon: gold border, pulsing border, soft glow, or heartbeat glow.
 - **Quiet where it should be** — 8 game sounds on the Master or SFX channel, a configurable 5–60 second minimum interval, a 3 second silence after login, and no sounds while dead or hidden. Hide the row in rest zones if you prefer a clean inn screen.
 - **Combat-safe** — the addon never touches secure buttons in combat; updates wait until combat ends and icons grey out while you fight.

@@ -153,7 +153,8 @@ Nothing else — no assets, docs, `AGENTS.md`, or build script.
 - **Edit Mode integration** — `getGridSpacing` (read live, never cached),
   `centerOffsetFromAnchor`, `snapAxis`, `snapToGrid`, `applyLayout`,
   snap-guide overlay (`createSnapOverlay` / `updateSnapPreview`),
-  sample content (`SAMPLE_TEXTURES`, `updateSampleContent`),
+  sample content (`SAMPLE_SECTIONS`, `updateSampleContent` — mirrors the live
+  section headers, icon spacing, insets, counts, and gold border),
   selection boxes (`EDIT_KITS`, `buildSelectionBox`), `updateDisplay`.
 - **Alert system** — `ALERT_SOUNDS` (game sound kits only), `PlayAlert`
   (gated by switches, loading pause, min interval, missing-set change),
@@ -198,8 +199,9 @@ Nothing else — no assets, docs, `AGENTS.md`, or build script.
   while dead/hidden/resting. Icon indications: none / gold border / pulsing
   border / soft glow / heartbeat glow. Icon sizes 20–48 (slider snaps).
 - Edit Mode: drag anytime it is open (even when locked), grid snapping with red
-  guide lines, **only mock-up content shown while editing** (never real icons),
-  blue highlight box → additive hover glow + "Click to edit" → yellow selected
+  guide lines, **only mock-up content shown while editing** (never real icons)
+  mirroring the live section layout, blue highlight box → additive hover glow
+  + "Click to edit" → yellow selected
   box with the element name. Settings window visible iff the element is
   selected; Escape closes it. `/ccheck options` opens Edit Mode and selects the
   element in one step.
@@ -222,9 +224,10 @@ User-driven decisions, in order they were made:
    (`edgeSize = 10`, insets 2).
 3. Section headers are **singular**; "Weapon" (not "Weapon stones"); "Custom"
    (not "Added items"). Names live only in `CATEGORIES`.
-4. Edit Mode shows **only mock-ups**; real icons and headers are hidden while
-   editing and restored on exit, including the real frame size (`realWidth` /
-   `realHeight` — the frame must not stay at sample dimensions).
+4. Edit Mode shows **only mock-ups** matching the live section layout; real
+   icons and headers are hidden while editing and restored on exit, including
+   the real frame size (`realWidth` / `realHeight` — the frame must not stay at
+   sample dimensions).
 5. No initial chat messages on load.
 
 Engineering invariants:

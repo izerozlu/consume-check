@@ -13,6 +13,9 @@ local ADDON_NAME = ...
 
 local ICON_SIZE = 32
 local ICON_GAP = 4
+local LABEL_HEIGHT = 14
+local COLUMN_GAP = 12
+local BORDER_INSET = 3
 local CHAT_PREFIX = "|cff33ff99Consume Check|r: "
 
 local ITEM_CLASS_CONSUMABLE = 0
@@ -741,23 +744,27 @@ end
 
 -- Sample content: in Edit Mode the row shows only these mock-ups, never the
 -- real consumables, so the user can see and size the thing they are editing.
--- The real state returns when Edit Mode closes.
-local SAMPLE_TEXTURES = {
-    "Interface\\Icons\\INV_Potion_01",
-    "Interface\\Icons\\INV_Potion_02",
-    "Interface\\Icons\\INV_Potion_03",
-    "Interface\\Icons\\INV_Potion_04",
+-- It mirrors the live layout: titled sections side by side, each with its own
+-- stack count and bronze/gold icon frame. The real state returns when Edit
+-- Mode closes.
+local SAMPLE_SECTIONS = {
+    { label = "Food (1)", icon = "Interface\\Icons\\INV_Misc_Fish_06", count = 30 },
+    { label = "Weapon (1)", icon = "Interface\\Icons\\INV_Stone_SharpeningStone_02", count = 4 },
 }
-local SAMPLE_COUNTS = { 12, 6, 3, 1 }
-local SAMPLE_LABEL_HEIGHT = 14
-local sampleButtons
+local sampleButtons, sampleLabels
 
 local function createSampleContent()
     if sampleButtons then
         return
     end
-    sampleButtons = {}
-    for index = 1, #SAMPLE_TEXTURES do
+    sampleButtons, sampleLabels = {}, {}
+    for index, section in ipairs(SAMPLE_SECTIONS) do
+        local label = anchor:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+        label:SetText(section.label)
+        label:SetTextColor(1, 0.8, 0.35) -- same gold as the live headers
+        label:Hide()
+        sampleLabels[index] = label
+
         local sample = CreateFrame("Frame", nil, anchor,
             BackdropTemplateMixin and "BackdropTemplate" or nil)
         sample:SetBackdrop({
@@ -770,11 +777,38 @@ local function createSampleContent()
         sample:SetBackdropBorderColor(0.80, 0.58, 0.32) -- bronze, like the real icons
         sample.Icon = sample:CreateTexture(nil, "ARTWORK")
         sample.Icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
-        sample.Icon:SetAllPoints()
-        sample.Icon:SetTexture(SAMPLE_TEXTURES[index])
+        -- Real icons leave room for the bronze backdrop; inset the art the same way.
+        sample.Icon:SetPoint("TOPLEFT", BORDER_INSET, -BORDER_INSET)
+        sample.Icon:SetPoint("BOTTOMRIGHT", -BORDER_INSET, BORDER_INSET)
+        sample.Icon:SetTexture(section.icon)
         sample.Count = sample:CreateFontString(nil, "OVERLAY", "NumberFontNormal")
         sample.Count:SetPoint("BOTTOMRIGHT", -3, 3)
-        sample.Count:SetText(SAMPLE_COUNTS[index] > 1 and SAMPLE_COUNTS[index] or "")
+        sample.Count:SetText(section.count > 1 and section.count or "")
+        -- The default "Gold border" indication draws four inset strips; show
+        -- them on the mock icons too so Edit Mode matches the live row.
+        for stripIndex = 1, 4 do
+            local strip = sample:CreateTexture(nil, "OVERLAY")
+            strip:SetTexture("Interface\\Buttons\\WHITE8X8")
+            strip:SetVertexColor(1, 0.78, 0.3)
+            strip:SetAlpha(0.9)
+            if stripIndex == 1 then
+                strip:SetPoint("TOPLEFT", sample, "TOPLEFT", BORDER_INSET, -BORDER_INSET)
+                strip:SetPoint("TOPRIGHT", sample, "TOPRIGHT", -BORDER_INSET, -BORDER_INSET)
+                strip:SetHeight(1)
+            elseif stripIndex == 2 then
+                strip:SetPoint("BOTTOMLEFT", sample, "BOTTOMLEFT", BORDER_INSET, BORDER_INSET)
+                strip:SetPoint("BOTTOMRIGHT", sample, "BOTTOMRIGHT", -BORDER_INSET, BORDER_INSET)
+                strip:SetHeight(1)
+            elseif stripIndex == 3 then
+                strip:SetPoint("TOPLEFT", sample, "TOPLEFT", BORDER_INSET, -BORDER_INSET)
+                strip:SetPoint("BOTTOMLEFT", sample, "BOTTOMLEFT", BORDER_INSET, BORDER_INSET)
+                strip:SetWidth(1)
+            else
+                strip:SetPoint("TOPRIGHT", sample, "TOPRIGHT", -BORDER_INSET, -BORDER_INSET)
+                strip:SetPoint("BOTTOMRIGHT", sample, "BOTTOMRIGHT", -BORDER_INSET, BORDER_INSET)
+                strip:SetWidth(1)
+            end
+        end
         sample:Hide()
         sampleButtons[index] = sample
     end
@@ -786,16 +820,23 @@ local function updateSampleContent(show)
     end
     createSampleContent()
     local size = db and (db.iconSize or ICON_SIZE) or ICON_SIZE
-    local x = 0
-    for _, sample in ipairs(sampleButtons) do
+    local x, width = 0, 0
+    for index, sample in ipairs(sampleButtons) do
+        local label = sampleLabels[index]
+        label:ClearAllPoints()
+        label:SetPoint("TOPLEFT", anchor, "TOPLEFT", x, 0)
+        label:SetShown(show)
         sample:SetSize(size, size)
         sample:ClearAllPoints()
-        sample:SetPoint("TOPLEFT", anchor, "TOPLEFT", x, -SAMPLE_LABEL_HEIGHT)
+        sample:SetPoint("TOPLEFT", anchor, "TOPLEFT", x, -LABEL_HEIGHT)
         sample:SetShown(show)
-        x = x + size + ICON_GAP
+        -- Same width rule as RefreshUnsafe: header or icon row, whichever is wider.
+        local columnWidth = math.max(label:GetStringWidth(), size)
+        x = x + columnWidth + COLUMN_GAP
+        width = x - COLUMN_GAP
     end
     if show then
-        anchor:SetSize(math.max(x - ICON_GAP, size), SAMPLE_LABEL_HEIGHT + size + 6)
+        anchor:SetSize(math.max(width, size), LABEL_HEIGHT + size + 6)
     end
 end
 
@@ -1091,7 +1132,6 @@ end
 -- Bronze border colors: normal and mouse-over.
 local BORDER_COLOR = { 0.80, 0.58, 0.32 }
 local BORDER_HOVER_COLOR = { 1.00, 0.78, 0.45 }
-local BORDER_INSET = 3
 local CLICK_SOUND = SOUNDKIT and SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON or 856
 
 local function SetPressed(button, pressed)
@@ -1341,8 +1381,6 @@ local function RefreshUnsafe()
 
     -- Sections sit side by side: one column per category, header above its icons.
     -- Entries arrive sorted by category then name, so each column is one run.
-    local LABEL_HEIGHT = 14
-    local COLUMN_GAP = 12
     local groups = {}
     local lastCategory = nil
     for _, entry in ipairs(missing) do

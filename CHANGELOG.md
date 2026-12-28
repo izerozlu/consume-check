@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.6 — Game Version 1.60.2
+
+_2026-12-28_
+
+### Changed
+
+- **Edit Mode mock-up**: now mirrors the live row with side-by-side **Food (1)** and **Weapon (1)** sections, headers, stack counts, icon insets, and the gold border indication instead of four generic potion icons
+
 ## 1.4.5 — Game Version 1.60.2
 
 _2026-12-28_
