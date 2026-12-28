@@ -1523,9 +1523,14 @@ local function CreateAnchor()
     -- box every unselected element gets, the additive hover glow with the
     -- "Click to edit" hint, and the yellow box with the element's name once
     -- selected. Built from the same art the default elements use.
+    -- The sample frames are child frames, so the selection and hover boxes
+    -- need higher frame levels to tint the mock-up icons instead of sitting
+    -- behind them.
+    local overlayLevel = anchor:GetFrameLevel() + 10
     anchor.selection = buildSelectionBox(anchor)
     anchor.selection:SetPoint("TOPLEFT", anchor, "TOPLEFT", -2, 2)
     anchor.selection:SetPoint("BOTTOMRIGHT", anchor, "BOTTOMRIGHT", 2, -2)
+    anchor.selection:SetFrameLevel(overlayLevel)
     anchor.selection:ApplyKit("highlight")
     anchor.selection:Hide()
 
@@ -1534,6 +1539,7 @@ local function CreateAnchor()
     anchor.hoverBox = buildSelectionBox(anchor)
     anchor.hoverBox:SetPoint("TOPLEFT", anchor, "TOPLEFT", -2, 2)
     anchor.hoverBox:SetPoint("BOTTOMRIGHT", anchor, "BOTTOMRIGHT", 2, -2)
+    anchor.hoverBox:SetFrameLevel(overlayLevel + 1)
     anchor.hoverBox:ApplyKit("highlight")
     anchor.hoverBox:SetAlpha(0.4)
     for _, tex in pairs(anchor.hoverBox.pieces) do

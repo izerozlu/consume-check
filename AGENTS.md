@@ -227,7 +227,8 @@ User-driven decisions, in order they were made:
 4. Edit Mode shows **only mock-ups** matching the live section layout; real
    icons and headers are hidden while editing and restored on exit, including
    the real frame size (`realWidth` / `realHeight` — the frame must not stay at
-   sample dimensions).
+   sample dimensions). Selection/hover boxes sit at a higher frame level than
+   the sample frames so their wash and label render **above** the mock icons.
 5. No initial chat messages on load.
 
 Engineering invariants:

@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.7 — Game Version 1.60.2
+
+_2026-12-28_
+
+### Fixed
+
+- **Edit Mode layering**: the blue/yellow Edit Mode selection box and hover glow now draw above the mock-up icons, like Blizzard elements
+
 ## 1.4.6 — Game Version 1.60.2
 
 _2026-12-28_
