@@ -1,7 +1,7 @@
 ## Interface: 16002, 16001
 ## Title: Consume Check
 ## Notes: Shows the potions, elixirs, flasks, food, scrolls, and weapon stones in your bags whose buff you do not have, grouped by type. Click an icon to use it. Plays an alert sound and marks items with a gold border when a buff is missing.
-## Version: 1.4.9
+## Version: 1.4.10
 ## IconTexture: Interface\Icons\INV_Potion_01
 ## SavedVariablesPerCharacter: ConsumeCheckDB
 

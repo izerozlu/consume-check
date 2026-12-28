@@ -1563,8 +1563,7 @@ local function CreateAnchor()
     -- behind them.
     local overlayLevel = anchor:GetFrameLevel() + 10
     anchor.selection = buildSelectionBox(anchor)
-    anchor.selection:SetPoint("TOPLEFT", anchor, "TOPLEFT", -2, 2)
-    anchor.selection:SetPoint("BOTTOMRIGHT", anchor, "BOTTOMRIGHT", 2, -2)
+    anchor.selection:SetAllPoints(anchor)
     anchor.selection:SetFrameLevel(overlayLevel)
     anchor.selection:ApplyKit("highlight")
     anchor.selection:Hide()
@@ -1572,8 +1571,7 @@ local function CreateAnchor()
     -- Blizzard's MouseOverHighlight: the same nine-slice, ADD-blended at 0.4
     -- alpha, shown while the pointer is over the element in Edit Mode.
     anchor.hoverBox = buildSelectionBox(anchor)
-    anchor.hoverBox:SetPoint("TOPLEFT", anchor, "TOPLEFT", -2, 2)
-    anchor.hoverBox:SetPoint("BOTTOMRIGHT", anchor, "BOTTOMRIGHT", 2, -2)
+    anchor.hoverBox:SetAllPoints(anchor)
     anchor.hoverBox:SetFrameLevel(overlayLevel + 1)
     anchor.hoverBox:ApplyKit("highlight")
     anchor.hoverBox:SetAlpha(0.4)

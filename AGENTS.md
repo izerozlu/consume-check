@@ -230,8 +230,9 @@ User-driven decisions, in order they were made:
    the real frame size (`realWidth` / `realHeight` — the frame must not stay at
    sample dimensions). Selection/hover boxes sit at a higher frame level than
    the sample frames so their wash and label render **above** the mock icons,
-   but are mouse-disabled. Leaving Edit Mode must immediately re-enable the
-   real buttons' mouse (not just show them).
+   but are mouse-disabled and flush with the anchor (no outset margin).
+   Leaving Edit Mode must immediately re-enable the real buttons' mouse (not
+   just show them).
 5. No initial chat messages on load.
 
 Engineering invariants:

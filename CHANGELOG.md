@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.10 — Game Version 1.60.2
+
+_2026-12-28_
+
+### Fixed
+
+- **Edit Mode selection and hover borders** now sit flush against the element instead of extending 2 px outside it
+
 ## 1.4.9 — Game Version 1.60.2
 
 _2026-12-28_
