@@ -18,7 +18,7 @@ ConsumeCheck is a World of Warcraft addon for the **WoW: Forever** client (versi
 ### Smart Rules
 
 - **Well Fed rule**: any active "Well Fed" aura covers all stat foods, so food disappears from the row once you're fed
-- **Weapon stones** show only while a weapon slot has no temporary enchant; clicking applies the stone to the unenchanted weapon
+- **Weapon stones** match your equipped weapons: sharpening stones show only for an eligible unenchanted bladed weapon, weightstones only for a blunt weapon, and clicking applies the stone to the matching slot
 - Drinks and healing/mana potions are ignored because they don't grant a lasting buff
 - Works with both modern `C_*` APIs and the legacy globals used by the Forever client
 
@@ -117,7 +117,7 @@ Build the publish archive (requires Node):
 node build.mjs               # bump patch and build
 node build.mjs minor         # bump minor
 node build.mjs major         # bump major
-node build.mjs --to 1.4.4    # set an exact version
+node build.mjs --to 1.4.5    # set an exact version
 node build.mjs --dry-run     # preview the version change
 ```
 

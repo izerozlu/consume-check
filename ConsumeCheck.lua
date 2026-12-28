@@ -117,33 +117,146 @@ local function GetBuffSpell(itemID)
     return nil
 end
 
--- Items that give a temporary weapon enchant instead of a buff.
+-- Items that give a temporary weapon enchant instead of a buff. Each stone
+-- only works on certain weapon types, so a weightstone must not appear while
+-- you wield an axe. Subclass IDs are the weapon subclasses returned by
+-- GetItemInfoInstant.
+local WEAPON_SUBCLASSES = {
+    bladed = { [0] = true, [1] = true, [6] = true, [7] = true, [8] = true, [15] = true },
+    blunt = { [4] = true, [5] = true, [10] = true, [13] = true },
+    melee = { [0] = true, [1] = true, [4] = true, [5] = true, [6] = true,
+              [7] = true, [8] = true, [10] = true, [13] = true, [15] = true },
+    weapon = true, -- any weapon in a weapon slot (Consecrated Sharpening Stone)
+}
+local WEAPON_REQUIREMENT_LABEL = {
+    bladed = "bladed weapon",
+    blunt = "blunt weapon",
+    melee = "melee weapon",
+    weapon = "weapon",
+}
+
 local WEAPON_ITEMS = {
-    [2862] = true, -- Rough Sharpening Stone
-    [3239] = true, -- Rough Weightstone
+    -- Sharpening Stones: bladed weapons only. Account-bound variants share the
+    -- same effect as the normal versions.
+    [2862] = "bladed", -- Rough Sharpening Stone
+    [287978] = "bladed", -- Rough Sharpening Stone (account-bound)
+    [2863] = "bladed", -- Coarse Sharpening Stone
+    [2871] = "bladed", -- Heavy Sharpening Stone
+    [7964] = "bladed", -- Solid Sharpening Stone
+    [12404] = "bladed", -- Dense Sharpening Stone
+    -- Weightstones: blunt weapons only.
+    [3239] = "blunt", -- Rough Weightstone
+    [3240] = "blunt", -- Coarse Weightstone
+    [3241] = "blunt", -- Heavy Weightstone
+    [7965] = "blunt", -- Solid Weightstone
+    [12643] = "blunt", -- Dense Weightstone
+    -- Special stones use "melee weapon" or "target weapon" instead of the
+    -- bladed-only sharpening stone effect.
+    [18262] = "melee", -- Elemental Sharpening Stone
+    [287980] = "melee", -- Elemental Sharpening Stone (account-bound)
+    [211845] = "melee", -- Blackfathom Sharpening Stone
+    [23122] = "weapon", -- Consecrated Sharpening Stone
 }
 
 local SLOT_MAIN_HAND = 16
 local SLOT_OFF_HAND = 17
 local ITEM_CLASS_WEAPON = 2
 
-local function IsWeaponItem(itemID)
-    if WEAPON_ITEMS[itemID] then
-        return true
+-- Returns the weapon requirement ("bladed", "blunt", "melee", "weapon") for a
+-- temporary weapon enhancement, or nil when the item is not a weapon stone.
+local function GetWeaponRequirement(itemID)
+    local requirement = WEAPON_ITEMS[itemID]
+    if requirement then
+        return requirement
+    end
+    local _, _, _, _, _, classID = GetItemInfoInstantCompat(itemID)
+    if classID ~= ITEM_CLASS_CONSUMABLE then
+        return nil
     end
     local name = GetItemInfoCompat(itemID)
-    return name ~= nil and (name:find("Sharpening Stone") ~= nil or name:find("Weightstone") ~= nil)
+    if not name then
+        return nil
+    end
+    -- Forever-only or future items not listed above still get the right rule
+    -- from their name. Special stones are checked before generic sharpening.
+    if name:find("Weightstone") then
+        return "blunt"
+    end
+    if name:find("Sharpening Stone") then
+        if name:find("Elemental") or name:find("Blackfathom") then
+            return "melee"
+        end
+        if name:find("Consecrated") then
+            return "weapon"
+        end
+        return "bladed"
+    end
+    return nil
 end
 
--- Returns the first weapon slot that has no temporary enchant, or nil.
-local function GetUnenchantedWeaponSlot()
-    local hasMain, _, _, _, hasOff = GetWeaponEnchantInfo()
-    if GetInventoryItemID("player", SLOT_MAIN_HAND) and not hasMain then
-        return SLOT_MAIN_HAND
+local function IsWeaponItem(itemID)
+    return GetWeaponRequirement(itemID) ~= nil
+end
+
+local function WeaponSubclassMatches(subclass, requirement)
+    local allowed = WEAPON_SUBCLASSES[requirement]
+    if allowed == true then
+        return true
     end
-    local offID = GetInventoryItemID("player", SLOT_OFF_HAND)
-    if offID and not hasOff and select(6, GetItemInfoInstantCompat(offID)) == ITEM_CLASS_WEAPON then
-        return SLOT_OFF_HAND
+    return allowed ~= nil and allowed[subclass] == true
+end
+
+-- Returns the equipped weapon in a slot with its subclass and whether it
+-- already has a temporary enchant. Non-weapon items (shields, held items)
+-- return nil.
+local function GetWeaponSlotInfo(slot, hasEnchant)
+    local itemID = GetInventoryItemID("player", slot)
+    if not itemID or itemID == 0 then
+        return nil
+    end
+    local _, _, _, _, _, classID, subclassID = GetItemInfoInstantCompat(itemID)
+    if classID ~= ITEM_CLASS_WEAPON then
+        return nil
+    end
+    return {
+        slot = slot,
+        subclass = subclassID,
+        enchanted = hasEnchant == true,
+    }
+end
+
+-- Snapshot of the equipped main-hand and off-hand weapons for one scan.
+local function GetWeaponSlots()
+    local hasMain, _, _, _, hasOff
+    if type(GetWeaponEnchantInfo) == "function" then
+        hasMain, _, _, _, hasOff = GetWeaponEnchantInfo()
+    end
+    local slots = {}
+    local main = GetWeaponSlotInfo(SLOT_MAIN_HAND, hasMain)
+    if main then
+        table.insert(slots, main)
+    end
+    local off = GetWeaponSlotInfo(SLOT_OFF_HAND, hasOff)
+    if off then
+        table.insert(slots, off)
+    end
+    return slots
+end
+
+local function WeaponSlotMatches(slotInfo, requirement)
+    return not slotInfo.enchanted and WeaponSubclassMatches(slotInfo.subclass, requirement)
+end
+
+-- Returns the first unenchanted weapon slot that accepts this requirement.
+local function GetWeaponSlotFor(requirement, weaponSlots)
+    if not requirement then
+        return nil
+    end
+    weaponSlots = weaponSlots or GetWeaponSlots()
+    for _, slotInfo in ipairs(weaponSlots) do
+        if WeaponSlotMatches(slotInfo, requirement) then
+            return slotInfo.slot
+        end
     end
     return nil
 end
@@ -239,7 +352,7 @@ end
 
 local function FindMissingItems()
     local activeIDs, activeNames = GetActiveBuffs()
-    local weaponSlot = GetUnenchantedWeaponSlot()
+    local weaponSlots = GetWeaponSlots()
     local seen, missing = {}, {}
 
     for bag = 0, BAG_COUNT do
@@ -247,21 +360,29 @@ local function FindMissingItems()
             local itemID = GetSlotItemID(bag, slot)
             if itemID and not seen[itemID] and not db.ignored[itemID] then
                 seen[itemID] = true
-                local spellID = GetTrackInfo(itemID)
-                if spellID == "weapon" then
+                local requirement = GetWeaponRequirement(itemID)
+                if requirement then
+                    local weaponSlot = GetWeaponSlotFor(requirement, weaponSlots)
                     if weaponSlot then
-                        table.insert(missing, { id = itemID, category = "weapon" })
+                        table.insert(missing, {
+                            id = itemID,
+                            category = "weapon",
+                            weaponSlot = weaponSlot,
+                        })
                     end
-                elseif spellID then
-                    -- Check the name too: some buffs use a different spell ID than the item.
-                    local spellName = GetSpellNameCompat(spellID)
-                    local category = GetItemCategory(itemID) or "added"
-                    -- Every stat food grants an aura named "Well Fed" with its own spell
-                    -- ID, so the ID and name checks above never match. Being Well Fed
-                    -- covers all other foods, like BuffTap's no-replacing-food rule.
-                    local fed = category == "food" and activeNames["Well Fed"]
-                    if not fed and not activeIDs[spellID] and not (spellName and activeNames[spellName]) then
-                        table.insert(missing, { id = itemID, category = category })
+                else
+                    local spellID = GetTrackInfo(itemID)
+                    if spellID then
+                        -- Check the name too: some buffs use a different spell ID than the item.
+                        local spellName = GetSpellNameCompat(spellID)
+                        local category = GetItemCategory(itemID) or "added"
+                        -- Every stat food grants an aura named "Well Fed" with its own spell
+                        -- ID, so the ID and name checks above never match. Being Well Fed
+                        -- covers all other foods, like BuffTap's no-replacing-food rule.
+                        local fed = category == "food" and activeNames["Well Fed"]
+                        if not fed and not activeIDs[spellID] and not (spellName and activeNames[spellName]) then
+                            table.insert(missing, { id = itemID, category = category })
+                        end
                     end
                 end
             end
@@ -282,13 +403,34 @@ local function FindMissingItems()
         end
         return a.id < b.id
     end)
-    return missing, weaponSlot
+    return missing
+end
+
+-- Describes why a weapon stone is shown or not for the equipped weapons.
+local function DescribeWeaponState(requirement, weaponSlots)
+    local matchingWeapon, enchantedMatchingWeapon = false, false
+    for _, slotInfo in ipairs(weaponSlots) do
+        if WeaponSubclassMatches(slotInfo.subclass, requirement) then
+            matchingWeapon = true
+            if not slotInfo.enchanted then
+                return "SHOWN (slot " .. slotInfo.slot .. ")"
+            end
+            enchantedMatchingWeapon = true
+        end
+    end
+    if enchantedMatchingWeapon then
+        return "matching weapon already enchanted"
+    end
+    if not matchingWeapon then
+        return "no " .. (WEAPON_REQUIREMENT_LABEL[requirement] or requirement) .. " equipped"
+    end
+    return "no matching weapon equipped"
 end
 
 -- Prints every consumable in the bags and why it shows or not. For /ccheck debug.
 local function PrintDebugUnsafe()
     local activeIDs, activeNames = GetActiveBuffs()
-    local weaponSlot = GetUnenchantedWeaponSlot()
+    local weaponSlots = GetWeaponSlots()
     local seen = {}
     print(CHAT_PREFIX .. "consumables in your bags:")
     for bag = 0, BAG_COUNT do
@@ -307,7 +449,7 @@ local function PrintDebugUnsafe()
                     elseif not buffSpellID then
                         state = "not a buff item"
                     elseif buffSpellID == "weapon" then
-                        state = weaponSlot and ("SHOWN (slot " .. weaponSlot .. ")") or "weapon enchant active"
+                        state = DescribeWeaponState(GetWeaponRequirement(itemID), weaponSlots)
                     elseif activeIDs[buffSpellID] or activeNames[GetSpellNameCompat(buffSpellID) or ""] then
                         state = "buff active"
                     elseif GetItemCategory(itemID) == "food" and activeNames["Well Fed"] then
@@ -1195,7 +1337,7 @@ local function RefreshUnsafe()
     pendingRefresh = false
 
     local size = db.iconSize or ICON_SIZE
-    local missing, weaponSlot = FindMissingItems()
+    local missing = FindMissingItems()
 
     -- Sections sit side by side: one column per category, header above its icons.
     -- Entries arrive sorted by category then name, so each column is one run.
@@ -1230,10 +1372,10 @@ local function RefreshUnsafe()
             buttonIndex = buttonIndex + 1
             local button = GetButton(buttonIndex)
             button.itemID = entry.id
-            if weaponSlot and IsWeaponItem(entry.id) then
-                -- Use the stone, then apply it to the weapon.
+            if IsWeaponItem(entry.id) and entry.weaponSlot then
+                -- Use the stone, then apply it to the matching weapon slot.
                 button:SetAttribute("type1", "macro")
-                button:SetAttribute("macrotext1", "/use item:" .. entry.id .. "\n/use " .. weaponSlot)
+                button:SetAttribute("macrotext1", "/use item:" .. entry.id .. "\n/use " .. entry.weaponSlot)
             else
                 button:SetAttribute("type1", "item")
                 button:SetAttribute("item", "item:" .. entry.id)

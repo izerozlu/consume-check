@@ -50,11 +50,11 @@ by hand and keep the `.toc` version, changelog, and release tag consistent.
 relative to the addon folder):
 
 ```sh
-node build.mjs               # bump patch (1.4.4 -> 1.4.5) and build
+node build.mjs               # bump patch (1.4.5 -> 1.4.6) and build
 node build.mjs patch         # same as above
 node build.mjs minor         # bump minor
 node build.mjs major         # bump major
-node build.mjs --to 1.4.4    # set an exact version (no bump)
+node build.mjs --to 1.4.5    # set an exact version (no bump)
 node build.mjs --dry-run     # preview the version change, write nothing
 ```
 
@@ -143,8 +143,9 @@ Nothing else — no assets, docs, `AGENTS.md`, or build script.
   `C_Item` / `C_Spell` / `C_UnitAuras`, fall back to legacy globals.
 - **Item classification** — `GetBuffSpell` (subclass first, item-name fallback for
   old generic consumable data), `HasDuration` (spell description must mention
-  min/hour, so healing potions and drinks are excluded), `IsWeaponItem` /
-  `GetUnenchantedWeaponSlot` (temporary weapon enchants), `GetTrackInfo`,
+  min/hour, so healing potions and drinks are excluded), `GetWeaponRequirement` /
+  `GetWeaponSlots` / `GetWeaponSlotFor` (temporary weapon enchants matched to
+  equipped weapon subclasses), `GetTrackInfo`,
   `GetItemCategory`, `CATEGORIES` (display order + header names).
 - **`FindMissingItems`** — bag scan, dedupe, buff checks by spell ID *and* name,
   the Well-Fed rule, sorted by category then name.
@@ -181,8 +182,10 @@ Nothing else — no assets, docs, `AGENTS.md`, or build script.
   items (`db.ignored`), and (optionally) everything while in a rest zone.
 - **Well Fed rule**: any "Well Fed" aura covers *all* stat foods (BuffTap's
   no-replacing-food rule), because every food grants its own spell ID.
-- Weapon stones show only while a weapon lacks a temporary enchant; clicking
-  uses a `/use item:... /use <slot>` macro on the unenchanted weapon.
+- Weapon stones show only when an eligible weapon type is equipped without a
+  temporary enchant (sharpening stones for bladed weapons, weightstones for
+  blunt, special stones by their own restriction); clicking uses a
+  `/use item:... /use <slot>` macro on the matching eligible weapon slot.
 - Sections side by side with singular headers: **Elixir, Flask, Food, Potion,
   Scroll, Weapon, Custom** (counts appended, e.g. `Elixir (3)`). Each section's
   width = max(header label, icon row); the options window width follows its

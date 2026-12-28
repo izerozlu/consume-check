@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.4.5 — Game Version 1.60.2
+
+_2026-12-28_
+
+### Fixed
+
+- **Weapon stone matching**: sharpening stones now show only while an eligible bladed weapon is equipped, weightstones only for blunt weapons, and special stones follow their own weapon restrictions
+- Clicking a weapon stone applies it to the matching eligible weapon slot (main hand or off hand)
+- `/ccheck debug` explains why each weapon stone is shown or hidden based on the equipped weapons
+
 ## 1.4.4 — Game Version 1.60.2
 
 _2026-12-24_
