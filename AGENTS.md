@@ -153,8 +153,9 @@ Nothing else — no assets, docs, `AGENTS.md`, or build script.
 - **Edit Mode integration** — `getGridSpacing` (read live, never cached),
   `centerOffsetFromAnchor`, `snapAxis`, `snapToGrid`, `applyLayout`,
   snap-guide overlay (`createSnapOverlay` / `updateSnapPreview`),
-  sample content (`SAMPLE_SECTIONS`, `updateSampleContent` — mirrors the live
-  section headers, icon spacing, insets, counts, and gold border),
+  sample content (`SAMPLE_SECTIONS`, `updateSampleContent` — 4 mock sections
+  with 3/2/2/1 icons, mirroring live headers, spacing, insets, counts, and gold
+  border; selection corners are mirrored per corner from the atlas),
   selection boxes (`EDIT_KITS`, `buildSelectionBox`), `updateDisplay`.
 - **Alert system** — `ALERT_SOUNDS` (game sound kits only), `PlayAlert`
   (gated by switches, loading pause, min interval, missing-set change),

@@ -744,73 +744,91 @@ end
 
 -- Sample content: in Edit Mode the row shows only these mock-ups, never the
 -- real consumables, so the user can see and size the thing they are editing.
--- It mirrors the live layout: titled sections side by side, each with its own
--- stack count and bronze/gold icon frame. The real state returns when Edit
--- Mode closes.
+-- It mirrors the live layout: titled sections side by side (here 4 sections with
+-- 3, 2, 2 and 1 icons), each with its own stack counts and bronze/gold icon
+-- frames. The real state returns when Edit Mode closes.
 local SAMPLE_SECTIONS = {
-    { label = "Food (1)", icon = "Interface\\Icons\\INV_Misc_Fish_06", count = 30 },
-    { label = "Weapon (1)", icon = "Interface\\Icons\\INV_Stone_SharpeningStone_02", count = 4 },
+    { label = "Elixir", items = {
+        { icon = "Interface\\Icons\\INV_Potion_01", count = 12 },
+        { icon = "Interface\\Icons\\INV_Potion_02", count = 6 },
+        { icon = "Interface\\Icons\\INV_Potion_03", count = 3 },
+    } },
+    { label = "Food", items = {
+        { icon = "Interface\\Icons\\INV_Misc_Fish_06", count = 30 },
+        { icon = "Interface\\Icons\\INV_Misc_Food_14", count = 15 },
+    } },
+    { label = "Potion", items = {
+        { icon = "Interface\\Icons\\INV_Potion_04", count = 8 },
+        { icon = "Interface\\Icons\\INV_Potion_05", count = 2 },
+    } },
+    { label = "Weapon", items = {
+        { icon = "Interface\\Icons\\INV_Stone_SharpeningStone_02", count = 4 },
+    } },
 }
-local sampleButtons, sampleLabels
+local sampleSections
 
 local function createSampleContent()
-    if sampleButtons then
+    if sampleSections then
         return
     end
-    sampleButtons, sampleLabels = {}, {}
-    for index, section in ipairs(SAMPLE_SECTIONS) do
+    sampleSections = {}
+    for sectionIndex, section in ipairs(SAMPLE_SECTIONS) do
+        local entry = { buttons = {} }
         local label = anchor:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-        label:SetText(section.label)
+        label:SetText(section.label .. " (" .. #section.items .. ")")
         label:SetTextColor(1, 0.8, 0.35) -- same gold as the live headers
         label:Hide()
-        sampleLabels[index] = label
+        entry.label = label
 
-        local sample = CreateFrame("Frame", nil, anchor,
-            BackdropTemplateMixin and "BackdropTemplate" or nil)
-        sample:SetBackdrop({
-            bgFile = "Interface\\Buttons\\WHITE8X8",
-            edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
-            edgeSize = 10,
-            insets = { left = 2, right = 2, top = 2, bottom = 2 },
-        })
-        sample:SetBackdropColor(0, 0, 0, 0.8)
-        sample:SetBackdropBorderColor(0.80, 0.58, 0.32) -- bronze, like the real icons
-        sample.Icon = sample:CreateTexture(nil, "ARTWORK")
-        sample.Icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
-        -- Real icons leave room for the bronze backdrop; inset the art the same way.
-        sample.Icon:SetPoint("TOPLEFT", BORDER_INSET, -BORDER_INSET)
-        sample.Icon:SetPoint("BOTTOMRIGHT", -BORDER_INSET, BORDER_INSET)
-        sample.Icon:SetTexture(section.icon)
-        sample.Count = sample:CreateFontString(nil, "OVERLAY", "NumberFontNormal")
-        sample.Count:SetPoint("BOTTOMRIGHT", -3, 3)
-        sample.Count:SetText(section.count > 1 and section.count or "")
-        -- The default "Gold border" indication draws four inset strips; show
-        -- them on the mock icons too so Edit Mode matches the live row.
-        for stripIndex = 1, 4 do
-            local strip = sample:CreateTexture(nil, "OVERLAY")
-            strip:SetTexture("Interface\\Buttons\\WHITE8X8")
-            strip:SetVertexColor(1, 0.78, 0.3)
-            strip:SetAlpha(0.9)
-            if stripIndex == 1 then
-                strip:SetPoint("TOPLEFT", sample, "TOPLEFT", BORDER_INSET, -BORDER_INSET)
-                strip:SetPoint("TOPRIGHT", sample, "TOPRIGHT", -BORDER_INSET, -BORDER_INSET)
-                strip:SetHeight(1)
-            elseif stripIndex == 2 then
-                strip:SetPoint("BOTTOMLEFT", sample, "BOTTOMLEFT", BORDER_INSET, BORDER_INSET)
-                strip:SetPoint("BOTTOMRIGHT", sample, "BOTTOMRIGHT", -BORDER_INSET, BORDER_INSET)
-                strip:SetHeight(1)
-            elseif stripIndex == 3 then
-                strip:SetPoint("TOPLEFT", sample, "TOPLEFT", BORDER_INSET, -BORDER_INSET)
-                strip:SetPoint("BOTTOMLEFT", sample, "BOTTOMLEFT", BORDER_INSET, BORDER_INSET)
-                strip:SetWidth(1)
-            else
-                strip:SetPoint("TOPRIGHT", sample, "TOPRIGHT", -BORDER_INSET, -BORDER_INSET)
-                strip:SetPoint("BOTTOMRIGHT", sample, "BOTTOMRIGHT", -BORDER_INSET, BORDER_INSET)
-                strip:SetWidth(1)
+        for itemIndex, item in ipairs(section.items) do
+            local sample = CreateFrame("Frame", nil, anchor,
+                BackdropTemplateMixin and "BackdropTemplate" or nil)
+            sample:SetBackdrop({
+                bgFile = "Interface\\Buttons\\WHITE8X8",
+                edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
+                edgeSize = 10,
+                insets = { left = 2, right = 2, top = 2, bottom = 2 },
+            })
+            sample:SetBackdropColor(0, 0, 0, 0.8)
+            sample:SetBackdropBorderColor(0.80, 0.58, 0.32) -- bronze, like the real icons
+            sample.Icon = sample:CreateTexture(nil, "ARTWORK")
+            sample.Icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
+            -- Real icons leave room for the bronze backdrop; inset the art the same way.
+            sample.Icon:SetPoint("TOPLEFT", BORDER_INSET, -BORDER_INSET)
+            sample.Icon:SetPoint("BOTTOMRIGHT", -BORDER_INSET, BORDER_INSET)
+            sample.Icon:SetTexture(item.icon)
+            sample.Count = sample:CreateFontString(nil, "OVERLAY", "NumberFontNormal")
+            sample.Count:SetPoint("BOTTOMRIGHT", -3, 3)
+            sample.Count:SetText(item.count > 1 and item.count or "")
+            -- The default "Gold border" indication draws four inset strips; show
+            -- them on the mock icons too so Edit Mode matches the live row.
+            for stripIndex = 1, 4 do
+                local strip = sample:CreateTexture(nil, "OVERLAY")
+                strip:SetTexture("Interface\\Buttons\\WHITE8X8")
+                strip:SetVertexColor(1, 0.78, 0.3)
+                strip:SetAlpha(0.9)
+                if stripIndex == 1 then
+                    strip:SetPoint("TOPLEFT", sample, "TOPLEFT", BORDER_INSET, -BORDER_INSET)
+                    strip:SetPoint("TOPRIGHT", sample, "TOPRIGHT", -BORDER_INSET, -BORDER_INSET)
+                    strip:SetHeight(1)
+                elseif stripIndex == 2 then
+                    strip:SetPoint("BOTTOMLEFT", sample, "BOTTOMLEFT", BORDER_INSET, BORDER_INSET)
+                    strip:SetPoint("BOTTOMRIGHT", sample, "BOTTOMRIGHT", -BORDER_INSET, BORDER_INSET)
+                    strip:SetHeight(1)
+                elseif stripIndex == 3 then
+                    strip:SetPoint("TOPLEFT", sample, "TOPLEFT", BORDER_INSET, -BORDER_INSET)
+                    strip:SetPoint("BOTTOMLEFT", sample, "BOTTOMLEFT", BORDER_INSET, BORDER_INSET)
+                    strip:SetWidth(1)
+                else
+                    strip:SetPoint("TOPRIGHT", sample, "TOPRIGHT", -BORDER_INSET, -BORDER_INSET)
+                    strip:SetPoint("BOTTOMRIGHT", sample, "BOTTOMRIGHT", -BORDER_INSET, BORDER_INSET)
+                    strip:SetWidth(1)
+                end
             end
+            sample:Hide()
+            entry.buttons[itemIndex] = sample
         end
-        sample:Hide()
-        sampleButtons[index] = sample
+        sampleSections[sectionIndex] = entry
     end
 end
 
@@ -821,22 +839,27 @@ local function updateSampleContent(show)
     createSampleContent()
     local size = db and (db.iconSize or ICON_SIZE) or ICON_SIZE
     local x, width = 0, 0
-    for index, sample in ipairs(sampleButtons) do
-        local label = sampleLabels[index]
+    for _, section in ipairs(sampleSections) do
+        local label = section.label
         label:ClearAllPoints()
         label:SetPoint("TOPLEFT", anchor, "TOPLEFT", x, 0)
         label:SetShown(show)
-        sample:SetSize(size, size)
-        sample:ClearAllPoints()
-        sample:SetPoint("TOPLEFT", anchor, "TOPLEFT", x, -LABEL_HEIGHT)
-        sample:SetShown(show)
+        local iconX = x
+        for _, sample in ipairs(section.buttons) do
+            sample:SetSize(size, size)
+            sample:ClearAllPoints()
+            sample:SetPoint("TOPLEFT", anchor, "TOPLEFT", iconX, -LABEL_HEIGHT)
+            sample:SetShown(show)
+            iconX = iconX + size + ICON_GAP
+        end
         -- Same width rule as RefreshUnsafe: header or icon row, whichever is wider.
-        local columnWidth = math.max(label:GetStringWidth(), size)
+        local iconWidth = iconX - x - ICON_GAP
+        local columnWidth = math.max(label:GetStringWidth(), iconWidth)
         x = x + columnWidth + COLUMN_GAP
         width = x - COLUMN_GAP
     end
     if show then
-        anchor:SetSize(math.max(width, size), LABEL_HEIGHT + size + 6)
+        anchor:SetSize(width, LABEL_HEIGHT + size + 6)
     end
 end
 
@@ -853,10 +876,12 @@ local EDIT_ART = "Interface\\AddOns\\ConsumeCheck\\Textures\\Editmode\\"
 -- in editmodeuivertical, and the translucent washes are standalone files.
 local EDIT_KITS = {
     highlight = {
+        -- Corners in the atlas all face like TopLeft; mirror the others so the
+        -- art points outward on every corner.
         TopLeftCorner = { "editmodeui", 0.03125, 0.53125, 0.285156, 0.347656 },
-        TopRightCorner = { "editmodeui", 0.03125, 0.53125, 0.285156, 0.347656 },
-        BottomLeftCorner = { "editmodeui", 0.03125, 0.53125, 0.285156, 0.347656 },
-        BottomRightCorner = { "editmodeui", 0.03125, 0.53125, 0.285156, 0.347656 },
+        TopRightCorner = { "editmodeui", 0.53125, 0.03125, 0.285156, 0.347656 },
+        BottomLeftCorner = { "editmodeui", 0.03125, 0.53125, 0.347656, 0.285156 },
+        BottomRightCorner = { "editmodeui", 0.53125, 0.03125, 0.347656, 0.285156 },
         TopEdge = { "editmodeui", 0, 0.5, 0.0742188, 0.136719 },
         BottomEdge = { "editmodeui", 0, 0.5, 0.00390625, 0.0664062 },
         LeftEdge = { "editmodeuivertical", 0.0078125, 0.132812, 0, 1 },
@@ -865,9 +890,9 @@ local EDIT_KITS = {
     },
     selected = {
         TopLeftCorner = { "editmodeui", 0.03125, 0.53125, 0.355469, 0.417969 },
-        TopRightCorner = { "editmodeui", 0.03125, 0.53125, 0.355469, 0.417969 },
-        BottomLeftCorner = { "editmodeui", 0.03125, 0.53125, 0.355469, 0.417969 },
-        BottomRightCorner = { "editmodeui", 0.03125, 0.53125, 0.355469, 0.417969 },
+        TopRightCorner = { "editmodeui", 0.53125, 0.03125, 0.355469, 0.417969 },
+        BottomLeftCorner = { "editmodeui", 0.03125, 0.53125, 0.417969, 0.355469 },
+        BottomRightCorner = { "editmodeui", 0.53125, 0.03125, 0.417969, 0.355469 },
         TopEdge = { "editmodeui", 0, 0.5, 0.214844, 0.277344 },
         BottomEdge = { "editmodeui", 0, 0.5, 0.144531, 0.207031 },
         LeftEdge = { "editmodeuivertical", 0.289062, 0.414062, 0, 1 },

@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.4.8 — Game Version 1.60.2
+
+_2026-12-28_
+
+### Changed
+
+- **Edit Mode mock-up**: shows four categories with **3, 2, 2 and 1** icons — Elixir, Food, Potion, and Weapon — so section widths match the live row
+
+### Fixed
+
+- **Edit Mode overlay corners**: top-right, bottom-right, and bottom-left corner art now faces the correct direction
+
 ## 1.4.7 — Game Version 1.60.2
 
 _2026-12-28_
