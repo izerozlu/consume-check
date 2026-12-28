@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.4.9 — Game Version 1.60.2
+
+_2026-12-28_
+
+### Fixed
+
+- **Clicks after Edit Mode**: closing Edit Mode immediately re-enables the real item buttons instead of leaving them visible but unclickable until the next refresh
+- Edit Mode selection, hover, and mock-up frames no longer intercept mouse input
+
 ## 1.4.8 — Game Version 1.60.2
 
 _2026-12-28_

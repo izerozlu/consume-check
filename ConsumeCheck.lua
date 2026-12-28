@@ -783,6 +783,7 @@ local function createSampleContent()
         for itemIndex, item in ipairs(section.items) do
             local sample = CreateFrame("Frame", nil, anchor,
                 BackdropTemplateMixin and "BackdropTemplate" or nil)
+            sample:EnableMouse(false)
             sample:SetBackdrop({
                 bgFile = "Interface\\Buttons\\WHITE8X8",
                 edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
@@ -912,6 +913,7 @@ end
 -- thickness comes from the art (16px) instead of being stretched away.
 local function buildSelectionBox(parent)
     local box = CreateFrame("Frame", nil, parent)
+    box:EnableMouse(false)
     local pieces = {}
     local function piece(name)
         local tex = box:CreateTexture(nil, "ARTWORK")
@@ -1017,7 +1019,15 @@ updateDisplay = function()
     -- Edit Mode shows only the mock-ups: the real icons and their section
     -- headers step aside while the element is being placed.
     for index = 1, shownButtons do
-        buttons[index]:SetShown(not inEdit)
+        local button = buttons[index]
+        button:SetShown(not inEdit)
+        if inEdit then
+            button:EnableMouse(false)
+        elseif not combatActive() then
+            -- RefreshUnsafe disables the real buttons while Edit Mode is open;
+            -- restore clicks as soon as Edit Mode closes.
+            button:EnableMouse(true)
+        end
     end
     for index = 1, shownLabels do
         headerLabels[index]:SetShown(not inEdit)
@@ -2622,6 +2632,9 @@ frame:SetScript("OnEvent", function(self, event, arg1)
         for _, button in ipairs(buttons) do
             if button:IsShown() and button.Icon then
                 button.Icon:SetDesaturated(false)
+            end
+            if not editModeActive then
+                button:EnableMouse(true)
             end
         end
         if pendingRefresh then
