@@ -151,7 +151,7 @@ Nothing else — no assets, docs, `AGENTS.md`, or build script.
   the Well-Fed rule, sorted by category then name.
 - **`PrintDebugUnsafe`** — `/ccheck debug`: every bag consumable and why it shows.
 - **Edit Mode integration** — `getGridSpacing` (read live, never cached),
-  `centerOffsetFromAnchor`, `snapAxis`, `snapToGrid`, `applyLayout`,
+  `centerOffsetFromAnchor`, `editMockOffsetX`, `snapAxis`, `snapToGrid`, `applyLayout`,
   snap-guide overlay (`createSnapOverlay` / `updateSnapPreview`),
   sample content (`SAMPLE_SECTIONS`, `updateSampleContent` — 4 mock sections
   with 3/2/2/1 icons, mirroring live headers, spacing, insets, counts, and gold
@@ -232,7 +232,9 @@ User-driven decisions, in order they were made:
    the sample frames so their wash and label render **above** the mock icons,
    but are mouse-disabled and flush with the anchor (no outset margin).
    Leaving Edit Mode must immediately re-enable the real buttons' mouse (not
-   just show them).
+   just show them). The mock and live rows must share the same **left edge**
+   (`editMockOffsetX` shifts the mock center by half the scaled width
+   difference; drag/snap stores the live row's center for that left edge).
 5. No initial chat messages on load.
 
 Engineering invariants:

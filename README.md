@@ -35,7 +35,7 @@ ConsumeCheck is a World of Warcraft addon for the **WoW: Forever** client (versi
 ### Built for Edit Mode
 
 - The row behaves like a default Edit Mode element: drag it, and it snaps to the same guidance grid with red snap lines
-- Shows **only mock-up content** while Edit Mode is open, never real item icons — laid out like the live row with section headers, counts, and borders
+- Shows **only mock-up content** while Edit Mode is open, never real item icons — laid out and left-aligned like the live row, with section headers, counts, and borders
 - Blue highlight box when unselected, hover glow with "Click to edit", and a yellow selected box with the element name
 - Its settings window opens only while the element is selected; Escape closes it
 - `/ccheck options` opens Edit Mode and selects the element in one step

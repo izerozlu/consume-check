@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.11 — Game Version 1.60.2
+
+_2026-12-28_
+
+### Fixed
+
+- **Edit Mode left anchoring**: the mock row now shares the live row's left edge instead of shifting left because its width differs; dragging and snapping in Edit Mode keep both rows aligned on exit
+
 ## 1.4.10 — Game Version 1.60.2
 
 _2026-12-28_

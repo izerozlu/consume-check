@@ -42,6 +42,7 @@ local AddCursorItem
 local lastMissingCount = 0
 local shownButtons, shownLabels = 0, 0 -- real content laid out by the last refresh
 local realWidth, realHeight = 0, 0     -- its size, restored when Edit Mode closes
+local sampleWidth = 0            -- mock row width while Edit Mode shows it
 local editModeActive = false      -- mirror of Blizzard's Edit Mode state
 local elementSelected = false     -- is our element the selected one
 local snapToGrid                 -- assigned in the Edit Mode section
@@ -591,6 +592,16 @@ local function centerOffsetFromAnchor(point, x, y)
     return x + dx, y + dy
 end
 
+-- The mock row in Edit Mode has a different width than the live row. Keep the
+-- live row's left edge as the shared anchor: shifting the mock's center by half
+-- the scaled width difference puts both rows' left edges at the same place.
+local function editMockOffsetX()
+    if not (editModeActive and anchor and realWidth > 0 and sampleWidth > 0) then
+        return 0
+    end
+    return (sampleWidth - realWidth) * (anchor:GetScale() or 1) / 2
+end
+
 -- Blizzard snaps whichever of the left edge / center / right edge is closest
 -- to a grid line. Returns the corrected center, the line, and the gap.
 local function snapAxis(center, extent, spacing)
@@ -613,11 +624,13 @@ snapToGrid = function()
     local spacing = getGridSpacing()
     local point, _, _, x, y = anchor:GetPoint()
     local cx, cy = centerOffsetFromAnchor(point, x, y)
+    local offsetX = editMockOffsetX()
     cx = snapAxis(cx, anchor:GetWidth() * anchor:GetScale(), spacing)
     cy = snapAxis(cy, anchor:GetHeight() * anchor:GetScale(), spacing)
     -- Invariant: the stored anchor is always CENTER + offsets from UIParent's
-    -- center; corner anchors are converted here.
-    db.point, db.x, db.y = "CENTER", cx, cy
+    -- center; corner anchors are converted here. In Edit Mode the stored
+    -- offset describes the live row, so subtract the mock centering shift.
+    db.point, db.x, db.y = "CENTER", cx - offsetX, cy
     anchor:ClearAllPoints()
     anchor:SetPoint("CENTER", UIParent, "CENTER", cx, cy)
 end
@@ -627,9 +640,13 @@ local function applyLayout()
     if not (anchor and db) then
         return
     end
-    anchor:ClearAllPoints()
-    anchor:SetPoint(db.point, UIParent, db.point, db.x, db.y)
     anchor:SetScale(db.scale)
+    local x = db.x
+    if db.point == "CENTER" then
+        x = x + editMockOffsetX()
+    end
+    anchor:ClearAllPoints()
+    anchor:SetPoint(db.point, UIParent, db.point, x, db.y)
 end
 
 -- Realigns to the grid whenever the display relayouts in Edit Mode (size or
@@ -860,7 +877,10 @@ local function updateSampleContent(show)
         width = x - COLUMN_GAP
     end
     if show then
+        sampleWidth = width
         anchor:SetSize(width, LABEL_HEIGHT + size + 6)
+    else
+        sampleWidth = 0
     end
 end
 
@@ -1035,9 +1055,15 @@ updateDisplay = function()
     local realContent = lastMissingCount > 0 and not db.hidden and not restingHidden()
     updateSampleContent(inEdit)
     if inEdit then
+        if not anchor.dragging and not db.position then
+            applyLayout() -- keep the live row's left edge while showing the mock
+        end
         anchor:Show()
     else
         anchor:SetSize(realWidth, realHeight)
+        if not anchor.dragging and not db.position then
+            applyLayout() -- restore the live row's stored anchor on exit
+        end
         anchor:SetShown(realContent)
     end
 end
@@ -1615,10 +1641,15 @@ local function CreateAnchor()
         -- Persist the raw anchor first, so the drag is never lost even if
         -- snapping is skipped.
         local point, _, _, x, y = self:GetPoint()
-        db.point = validPoint(point) and point or "CENTER"
-        db.x, db.y = tonumber(x) or 0, tonumber(y) or 0
         if editModeActive then
+            -- Store the live row's center that has the same left edge as the
+            -- dragged mock, then snap the mock and persist the snapped value.
+            local cx, cy = centerOffsetFromAnchor(point, x, y)
+            db.point, db.x, db.y = "CENTER", cx - editMockOffsetX(), cy
             snapToGrid()
+        else
+            db.point = validPoint(point) and point or "CENTER"
+            db.x, db.y = tonumber(x) or 0, tonumber(y) or 0
         end
         self.dragOrigin = nil
         if wasDragged then
