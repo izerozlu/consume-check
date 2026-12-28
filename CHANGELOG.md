@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.12 — Game Version 1.60.2
+
+_2026-12-28_
+
+### Fixed
+
+- **Edit Mode selection border**: the blue/yellow border line now sits flush against the element edge, accounting for the transparent padding inside Blizzard's nine-slice art while keeping the center wash inside the element bounds
+
 ## 1.4.11 — Game Version 1.60.2
 
 _2026-12-28_

@@ -891,6 +891,10 @@ end
 -- while hovered, and the yellow box with the element's name once selected.
 local ELEMENT_NAME = "Consume Check"
 local EDIT_ART = "Interface\\AddOns\\ConsumeCheck\\Textures\\Editmode\\"
+-- Blizzard's nine-slice art carries the visible border line 6 px inside each
+-- 16 px corner/edge piece. Expanding the box by that padding puts the line
+-- flush with the element; the center wash is inset back to the element bounds.
+local EDIT_BORDER_PADDING = 6
 
 -- Texcoords are Blizzard's, per piece and per kit: { file, left, right, top,
 -- bottom }. Corners and horizontal edges live in editmodeui, vertical edges
@@ -964,7 +968,9 @@ local function buildSelectionBox(parent)
     local right = piece("RightEdge")
     right:SetPoint("TOPLEFT", tr, "BOTTOMLEFT")
     right:SetPoint("BOTTOMRIGHT", br, "TOPRIGHT")
-    piece("Center"):SetAllPoints(box)
+    local center = piece("Center")
+    center:SetPoint("TOPLEFT", box, "TOPLEFT", EDIT_BORDER_PADDING, -EDIT_BORDER_PADDING)
+    center:SetPoint("BOTTOMRIGHT", box, "BOTTOMRIGHT", -EDIT_BORDER_PADDING, EDIT_BORDER_PADDING)
 
     -- The label Blizzard draws inside the box: the element's name once
     -- selected, the click-to-edit hint while hovered.
@@ -1589,7 +1595,8 @@ local function CreateAnchor()
     -- behind them.
     local overlayLevel = anchor:GetFrameLevel() + 10
     anchor.selection = buildSelectionBox(anchor)
-    anchor.selection:SetAllPoints(anchor)
+    anchor.selection:SetPoint("TOPLEFT", anchor, "TOPLEFT", -EDIT_BORDER_PADDING, EDIT_BORDER_PADDING)
+    anchor.selection:SetPoint("BOTTOMRIGHT", anchor, "BOTTOMRIGHT", EDIT_BORDER_PADDING, -EDIT_BORDER_PADDING)
     anchor.selection:SetFrameLevel(overlayLevel)
     anchor.selection:ApplyKit("highlight")
     anchor.selection:Hide()
@@ -1597,7 +1604,8 @@ local function CreateAnchor()
     -- Blizzard's MouseOverHighlight: the same nine-slice, ADD-blended at 0.4
     -- alpha, shown while the pointer is over the element in Edit Mode.
     anchor.hoverBox = buildSelectionBox(anchor)
-    anchor.hoverBox:SetAllPoints(anchor)
+    anchor.hoverBox:SetPoint("TOPLEFT", anchor, "TOPLEFT", -EDIT_BORDER_PADDING, EDIT_BORDER_PADDING)
+    anchor.hoverBox:SetPoint("BOTTOMRIGHT", anchor, "BOTTOMRIGHT", EDIT_BORDER_PADDING, -EDIT_BORDER_PADDING)
     anchor.hoverBox:SetFrameLevel(overlayLevel + 1)
     anchor.hoverBox:ApplyKit("highlight")
     anchor.hoverBox:SetAlpha(0.4)

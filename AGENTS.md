@@ -230,7 +230,10 @@ User-driven decisions, in order they were made:
    the real frame size (`realWidth` / `realHeight` — the frame must not stay at
    sample dimensions). Selection/hover boxes sit at a higher frame level than
    the sample frames so their wash and label render **above** the mock icons,
-   but are mouse-disabled and flush with the anchor (no outset margin).
+   but are mouse-disabled. The box is expanded by `EDIT_BORDER_PADDING` (6 px)
+   because Blizzard's 16 px nine-slice pieces contain 6 px of transparent
+   padding before the visible border line, so the line renders **flush with the
+   anchor** while the center wash is inset back to the element bounds.
    Leaving Edit Mode must immediately re-enable the real buttons' mouse (not
    just show them). The mock and live rows must share the same **left edge**
    (`editMockOffsetX` shifts the mock center by half the scaled width
