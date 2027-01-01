@@ -51,6 +51,8 @@ local snapToGrid                 -- assigned in the Edit Mode section
 local updateDisplay              -- assigned in the Edit Mode section
 local relayoutInEditMode          -- assigned in the Edit Mode section
 local positionEditPanel, refreshEditWidgets
+local updateAnchorModal, positionAnchorModal
+local UpdateOptions
 local openEditPanel, deselectElement, setEditMode, syncEditMode
 local enterEditModeAndSelect
 
@@ -597,26 +599,43 @@ local function centerOffsetFromAnchor(point, x, y)
     return x + dx, y + dy
 end
 
--- Stored anchor is LEFT against UIParent's LEFT, so width changes (live rows,
--- the Edit Mode mock, icon sizes) grow to the right from the same left edge.
-local function leftAnchorFromCenter(cx, cy)
+-- Inverse of centerOffsetFromAnchor: offset for a chosen anchor point from a
+-- desired frame-center offset. Used to keep the same rectangle when the user
+-- switches between LEFT, CENTER and RIGHT in Edit Mode.
+local function anchorOffsetFromCenter(point, cx, cy, scaleOverride)
+    point = point or "LEFT"
+    cx, cy = tonumber(cx) or 0, tonumber(cy) or 0
     local parentW = UIParent:GetWidth() or 0
-    local frameW = (anchor and anchor:GetWidth() or 0) * (anchor and anchor:GetScale() or 1)
-    return parentW / 2 + cx - frameW / 2, cy
+    local parentH = UIParent:GetHeight() or 0
+    local scale = tonumber(scaleOverride) or (anchor and anchor:GetScale()) or 1
+    local frameW = (anchor and anchor:GetWidth() or 0) * scale
+    local frameH = (anchor and anchor:GetHeight() or 0) * scale
+    local x, y = cx, cy
+    if point:find("LEFT") then
+        x = cx + parentW / 2 - frameW / 2
+    elseif point:find("RIGHT") then
+        x = cx + frameW / 2 - parentW / 2
+    end
+    if point:find("TOP") then
+        y = cy + frameH / 2 - parentH / 2
+    elseif point:find("BOTTOM") then
+        y = cy - frameH / 2 + parentH / 2
+    end
+    return x, y
 end
 
--- Converts any anchor point into the stored LEFT offset for the current frame.
-local function leftAnchorFromPoint(point, x, y)
+-- Converts any raw anchor point into offsets for the chosen stored point.
+local function anchorOffsetFromPoint(targetPoint, point, x, y)
     local cx, cy = centerOffsetFromAnchor(point, x, y)
-    return leftAnchorFromCenter(cx, cy)
+    return anchorOffsetFromCenter(targetPoint, cx, cy)
 end
 
--- Horizontally centered position for the live row, expressed as LEFT offset.
-local function centeredLeftX()
-    local parentW = UIParent:GetWidth() or 0
-    local width = realWidth > 0 and realWidth or (anchor and anchor:GetWidth() or 0)
+-- Default centered position (x=0, y=-170 from center) in the chosen anchor's
+-- own offsets.
+local function defaultAnchorOffsets()
+    local point = validPoint(db and db.point) and db.point or "LEFT"
     local scale = (db and db.scale) or (anchor and anchor:GetScale()) or 1
-    return parentW / 2 - width * scale / 2
+    return anchorOffsetFromCenter(point, 0, -170, scale)
 end
 
 -- Blizzard snaps whichever of the left edge / center / right edge is closest
@@ -643,12 +662,13 @@ snapToGrid = function()
     local cx, cy = centerOffsetFromAnchor(point, x, y)
     cx = snapAxis(cx, anchor:GetWidth() * anchor:GetScale(), spacing)
     cy = snapAxis(cy, anchor:GetHeight() * anchor:GetScale(), spacing)
-    -- Invariant: the stored anchor is always LEFT from UIParent's left edge;
-    -- StartMoving's corner anchors are converted here.
-    local leftX, leftY = leftAnchorFromCenter(cx, cy)
-    db.point, db.x, db.y = "LEFT", leftX, leftY
+    -- Keep the point the user chose in the anchor modal; StartMoving's raw
+    -- corner anchor is converted back into that point's offsets.
+    local chosen = validPoint(db.point) and db.point or "LEFT"
+    local ax, ay = anchorOffsetFromCenter(chosen, cx, cy)
+    db.point, db.x, db.y = chosen, ax, ay
     anchor:ClearAllPoints()
-    anchor:SetPoint("LEFT", UIParent, "LEFT", leftX, leftY)
+    anchor:SetPoint(chosen, UIParent, chosen, ax, ay)
 end
 
 -- Re-anchors and re-scales the frame from the saved variables. Older saves may
@@ -657,12 +677,33 @@ local function applyLayout()
     if not (anchor and db) then
         return
     end
+    local point = validPoint(db.point) and db.point or "CENTER"
     anchor:SetScale(db.scale)
     anchor:ClearAllPoints()
-    if db.point == "LEFT" then
-        anchor:SetPoint("LEFT", UIParent, "LEFT", db.x, db.y)
-    else
-        anchor:SetPoint(db.point, UIParent, db.point, db.x, db.y)
+    anchor:SetPoint(point, UIParent, point, db.x, db.y)
+end
+
+-- Switches the stored anchor point while preserving the current on-screen
+-- rectangle, so changing Left/Center/Right only changes how future width
+-- changes grow.
+local function setAnchorPoint(point)
+    if not (anchor and db and validPoint(point)) then
+        return
+    end
+    if (db.point or "LEFT") == point then
+        return
+    end
+    local rawPoint, _, _, rawX, rawY = anchor:GetPoint()
+    local cx, cy = centerOffsetFromAnchor(rawPoint, rawX, rawY)
+    db.point = point
+    db.x, db.y = anchorOffsetFromCenter(point, cx, cy)
+    applyLayout()
+    relayoutInEditMode()
+    if updateAnchorModal then
+        updateAnchorModal()
+    end
+    if type(UpdateOptions) == "function" then
+        UpdateOptions()
     end
 end
 
@@ -1080,6 +1121,18 @@ updateDisplay = function()
         anchor:SetSize(realWidth, realHeight)
         anchor:SetShown(realContent)
     end
+    if anchor.anchorModal then
+        local showModal = inEdit and elementSelected
+        anchor.anchorModal:SetShown(showModal)
+        if showModal then
+            if positionAnchorModal then
+                positionAnchorModal()
+            end
+            if updateAnchorModal then
+                updateAnchorModal()
+            end
+        end
+    end
 end
 
 -- A click and a drag both press the mouse; deciding late is the trick.
@@ -1189,8 +1242,6 @@ local function PreviewAlert()
     end
     PlaySoundID(SelectedSoundID())
 end
-
-local UpdateOptions
 
 local function OnButtonEnter(button)
     GameTooltip:SetOwner(button, "ANCHOR_RIGHT")
@@ -1573,9 +1624,9 @@ local function RefreshUnsafe()
             if db.point == "LEFT" then
                 -- 1.4.13 could save a left edge measured against an unstable
                 -- row width. Recenter once, keeping the saved vertical spot.
-                db.x = centeredLeftX()
+                db.x, db.y = anchorOffsetFromCenter("LEFT", 0, db.y)
             else
-                local leftX, leftY = leftAnchorFromPoint(db.point, db.x, db.y)
+                local leftX, leftY = anchorOffsetFromPoint("LEFT", db.point, db.x, db.y)
                 db.point, db.x, db.y = "LEFT", leftX, leftY
             end
             db.layoutVersion = LAYOUT_VERSION
@@ -1641,6 +1692,81 @@ local function CreateAnchor()
     end
     anchor.hoverBox:Hide()
 
+    -- Simple anchor chooser attached to the mock-up while it is selected.
+    -- Left grows right, Center grows both ways, Right grows left.
+    anchor.anchorModal = CreateFrame("Frame", nil, anchor,
+        BackdropTemplateMixin and "BackdropTemplate" or nil)
+    local modal = anchor.anchorModal
+    modal:SetSize(156, 52)
+    modal:SetFrameLevel(overlayLevel + 2)
+    modal:EnableMouse(false)
+    if BackdropTemplateMixin and modal.SetBackdrop then
+        modal:SetBackdrop({
+            bgFile = "Interface\\Buttons\\WHITE8X8",
+            edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
+            edgeSize = 10,
+            insets = { left = 3, right = 3, top = 3, bottom = 3 },
+        })
+        modal:SetBackdropColor(0, 0, 0, 0.9)
+        modal:SetBackdropBorderColor(0.80, 0.58, 0.32, 1)
+    else
+        local background = modal:CreateTexture(nil, "BACKGROUND")
+        setFlatColor(background, 0, 0, 0, 0.9)
+        background:SetAllPoints()
+    end
+    modal.Title = modal:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    modal.Title:SetPoint("TOPLEFT", modal, "TOPLEFT", 8, -6)
+    modal.Title:SetText("Anchor")
+    modal.Title:SetTextColor(1, 0.8, 0.35)
+    anchor.anchorButtons = {}
+    for index, info in ipairs({ { "LEFT", "Left" }, { "CENTER", "Center" }, { "RIGHT", "Right" } }) do
+        local button = CreateFrame("Button", nil, modal, "UIPanelButtonTemplate")
+        button:SetSize(44, 20)
+        button:SetPoint("TOPLEFT", modal, "TOPLEFT", 8 + (index - 1) * 47, -24)
+        if button.SetNormalFontObject then
+            button:SetNormalFontObject("GameFontHighlightSmall")
+        end
+        button:SetText(info[2])
+        button.point = info[1]
+        button:SetScript("OnClick", function()
+            setAnchorPoint(info[1])
+        end)
+        anchor.anchorButtons[index] = button
+    end
+    modal:Hide()
+
+    positionAnchorModal = function()
+        if not (anchor and anchor.anchorModal) then
+            return
+        end
+        local box = anchor.anchorModal
+        box:ClearAllPoints()
+        local top = anchor:GetTop() or 0
+        local parentH = UIParent:GetHeight() or 0
+        if top + (box:GetHeight() or 52) + 16 <= parentH then
+            box:SetPoint("BOTTOM", anchor, "TOP", 0, EDIT_BORDER_PADDING + 8)
+        else
+            box:SetPoint("TOP", anchor, "BOTTOM", 0, -(EDIT_BORDER_PADDING + 8))
+        end
+    end
+
+    updateAnchorModal = function()
+        if not (anchor and anchor.anchorButtons) then
+            return
+        end
+        local current = validPoint(db and db.point) and db.point or "LEFT"
+        for _, button in ipairs(anchor.anchorButtons) do
+            local active = button.point == current
+            if button.SetEnabled then
+                button:SetEnabled(not active)
+            elseif active then
+                button:Disable()
+            else
+                button:Enable()
+            end
+        end
+    end
+
     createSampleContent()
     applyLayout()
 
@@ -1674,8 +1800,9 @@ local function CreateAnchor()
         -- Persist the raw anchor first, so the drag is never lost even if
         -- snapping is skipped.
         local point, _, _, x, y = self:GetPoint()
-        local leftX, leftY = leftAnchorFromPoint(point, x, y)
-        db.point, db.x, db.y = "LEFT", leftX, leftY
+        local chosen = validPoint(db.point) and db.point or "LEFT"
+        db.point = chosen
+        db.x, db.y = anchorOffsetFromPoint(chosen, point, x, y)
         if editModeActive then
             snapToGrid()
         end
@@ -1690,6 +1817,9 @@ local function CreateAnchor()
     anchor:SetScript("OnUpdate", function(self)
         if self.dragging and editModeActive then
             updateSnapPreview()
+            if self.anchorModal and self.anchorModal:IsShown() and positionAnchorModal then
+                positionAnchorModal()
+            end
         end
     end)
 
@@ -1893,15 +2023,32 @@ local function UpdateSliders()
         optionsFrame.XSlider.Label:SetText("X (frame hidden)")
         return
     end
-    local maxX = math.floor(UIParent:GetWidth())
-    local maxY = math.floor(UIParent:GetHeight() / 2)
-    optionsFrame.XSlider:SetMinMaxValues(0, maxX)
-    optionsFrame.YSlider:SetMinMaxValues(-maxY, maxY)
+    local screenW = math.floor(UIParent:GetWidth() or 1280)
+    local screenH = math.floor(UIParent:GetHeight() or 720)
+    local point = validPoint(db.point) and db.point or "LEFT"
+    local minX, maxX
+    if point:find("LEFT") then
+        minX, maxX = 0, screenW
+    elseif point:find("RIGHT") then
+        minX, maxX = -screenW, 0
+    else
+        minX, maxX = -math.floor(screenW / 2), math.floor(screenW / 2)
+    end
+    local minY, maxY
+    if point:find("TOP") then
+        minY, maxY = -screenH, 0
+    elseif point:find("BOTTOM") then
+        minY, maxY = 0, screenH
+    else
+        minY, maxY = -math.floor(screenH / 2), math.floor(screenH / 2)
+    end
+    optionsFrame.XSlider:SetMinMaxValues(minX, maxX)
+    optionsFrame.YSlider:SetMinMaxValues(minY, maxY)
     optionsFrame.XSlider.skip = true
-    optionsFrame.XSlider:SetValue(math.max(0, math.min(maxX, db.x)))
+    optionsFrame.XSlider:SetValue(math.max(minX, math.min(maxX, db.x)))
     optionsFrame.XSlider.skip = nil
     optionsFrame.YSlider.skip = true
-    optionsFrame.YSlider:SetValue(math.max(-maxY, math.min(maxY, db.y)))
+    optionsFrame.YSlider:SetValue(math.max(minY, math.min(maxY, db.y)))
     optionsFrame.YSlider.skip = nil
     optionsFrame.XSlider.Label:SetText(("X: %d"):format(math.floor(db.x + 0.5)))
     optionsFrame.YSlider.Label:SetText(("Y: %d"):format(math.floor(db.y + 0.5)))
@@ -2264,10 +2411,14 @@ local function CreateOptions()
     optionsFrame.ResetButton:SetScript("OnClick", function()
         db.scale = PANEL_DEFAULTS.scale
         db.locked = PANEL_DEFAULTS.locked
-        db.point, db.x, db.y = "LEFT", centeredLeftX(), PANEL_DEFAULTS.y
+        db.point = validPoint(db.point) and db.point or "LEFT"
+        db.x, db.y = defaultAnchorOffsets()
         applyLayout()
         updateDisplay()
         refreshEditWidgets()
+        if updateAnchorModal then
+            updateAnchorModal()
+        end
         relayoutInEditMode()
     end)
 
@@ -2575,7 +2726,8 @@ SlashCmdList.CONSUMECHECK = function(msg)
         print(CHAT_PREFIX .. "all hidden items show again.")
         UpdateOptions()
     elseif msg == "move" then
-        db.point, db.x, db.y = "LEFT", centeredLeftX(), -170
+        db.point = validPoint(db.point) and db.point or "LEFT"
+        db.x, db.y = defaultAnchorOffsets()
         applyLayout()
         refreshEditWidgets()
         print(CHAT_PREFIX .. "frame moved back to the center.")

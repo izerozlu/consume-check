@@ -35,7 +35,8 @@ ConsumeCheck is a World of Warcraft addon for the **WoW: Forever** client (versi
 ### Built for Edit Mode
 
 - The row behaves like a default Edit Mode element: drag it, and it snaps to the same guidance grid with red snap lines
-- Shows **only mock-up content** while Edit Mode is open, never real item icons — laid out and left-aligned like the live row, with section headers, counts, and borders
+- Shows **only mock-up content** while Edit Mode is open, never real item icons — laid out like the live row, with section headers, counts, and borders
+- Selecting the mock-up shows a small **Anchor** modal attached to it, so you can choose **Left** (grows right), **Center** (grows both ways), or **Right** (grows left)
 - Blue highlight box when unselected, hover glow with "Click to edit", and a yellow selected box with the element name
 - Its settings window opens only while the element is selected; Escape closes it
 - `/ccheck options` opens Edit Mode and selects the element in one step
@@ -46,7 +47,7 @@ ConsumeCheck is a World of Warcraft addon for the **WoW: Forever** client (versi
 - **Show/hide individual items** with a checkbox in the options list
 - **Alerts**: toggle the sound, cycle sounds, test the current sound, pick the channel, and choose the icon indication
 - **Icon size**: 20–48 px, snapped to 20 / 24 / 28 / 32 / 36 / 40 / 48
-- **Position**: left-anchored row that grows rightward as content changes, with X/Y sliders, drag in Edit Mode, or reset to default (legacy saved positions convert once the login UI settles)
+- **Position**: user-selectable Left/Center/Right anchor that grows from the chosen edge as content changes, with X/Y sliders, drag in Edit Mode, or reset to default (legacy saved positions convert once the login UI settles)
 - **Scale**: 0.5–2.0
 - **Lock position** (outside Edit Mode only)
 - **Hide in rest zones** (inns and major cities)

@@ -155,8 +155,9 @@ Nothing else — no assets, docs, `AGENTS.md`, or build script.
   the Well-Fed rule, sorted by category then name.
 - **`PrintDebugUnsafe`** — `/ccheck debug`: every bag consumable and why it shows.
 - **Edit Mode integration** — `getGridSpacing` (read live, never cached),
-  `centerOffsetFromAnchor`, `leftAnchorFromCenter`, `leftAnchorFromPoint`,
-  `centeredLeftX`, `snapAxis`, `snapToGrid`, `applyLayout`,
+  `centerOffsetFromAnchor`, `anchorOffsetFromCenter`, `anchorOffsetFromPoint`,
+  `defaultAnchorOffsets`, `setAnchorPoint`, `snapAxis`, `snapToGrid`, `applyLayout`,
+  attached anchor modal (`anchor.anchorModal`, `updateAnchorModal`, `positionAnchorModal`),
   snap-guide overlay (`createSnapOverlay` / `updateSnapPreview`),
   sample content (`SAMPLE_SECTIONS`, `updateSampleContent` — 4 mock sections
   with 3/2/2/1 icons, mirroring live headers, spacing, insets, counts, and gold
@@ -246,17 +247,20 @@ User-driven decisions, in order they were made:
 
 Engineering invariants:
 
-- **Stored anchor is always `LEFT` + offsets from UIParent's left edge**, so
-  the row has a fixed left edge and grows to the right as its width changes
-  (including live content, Edit Mode mock, and icon size). `db.x` is the left
-  edge from UIParent's left, `db.y` is the vertical center offset. WoW's
-  `StartMoving` rewrites the anchor point; convert on save (`snapToGrid`, drag
-  stop). Legacy `db.position`/`CENTER` saves migrate to `LEFT` **only after the
-  3 s loading hold** (`LAYOUT_VERSION`, `alertHoldUntil`, retry via
+- **Stored anchor defaults to `LEFT` but is user-selectable (`LEFT`, `CENTER`,
+  `RIGHT`)** via the simple modal attached to the selected mock-up
+  (`anchor.anchorModal`, `setAnchorPoint`, `updateAnchorModal`,
+  `positionAnchorModal`). Offsets (`db.x`, `db.y`) are relative to that chosen
+  point. Switching anchor preserves the current on-screen rectangle through
+  `centerOffsetFromAnchor` / `anchorOffsetFromCenter`, so future width changes
+  grow right (Left), both ways (Center), or left (Right). WoW's `StartMoving`
+  rewrites the anchor point; convert on save (`snapToGrid`, drag stop). Legacy
+  `db.position`/`CENTER` saves migrate to `LEFT` **only after the 3 s loading
+  hold** (`LAYOUT_VERSION`, `alertHoldUntil`, retry via
   `C_Timer.After(3.2, QueueRefresh)`), because right after login the row can be
   transiently wider than settled and would bake a far-left edge into `db.x`.
   Saves already at `LEFT` without `layoutVersion == 2` (the 1.4.13 bad
-  migration) are recentered once with `centeredLeftX`.
+  migration) are recentered once with `anchorOffsetFromCenter`.
 - Grid spacing is an Edit Mode user setting: read it live on every use, never
   cache; hard fallback 64. Snap picks whichever of left/center/right edge is
   closest to a grid line (Blizzard's magnetism, 8 px range).

@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.16 - Game Version 1.60.2
+
+_2026-01-01_
+
+### Added
+
+- **Anchor chooser**: selecting the ConsumeCheck mock-up in Edit Mode now shows a small modal attached to it with **Left**, **Center**, and **Right** anchor choices. The row keeps its current position while switching; future width changes grow right from Left, both ways from Center, and left from Right.
+
 ## 1.4.15 - Game Version 1.60.2
 
 _2026-01-01_
