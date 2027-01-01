@@ -29,6 +29,8 @@ local SUBCLASS_FOOD = 5
 local BAG_COUNT = NUM_BAG_SLOTS
     or (Constants and Constants.InventoryConstants and Constants.InventoryConstants.NumBagSlots)
     or 4
+-- Some Forever clients expose an extra bag/reagent slot past NUM_BAG_SLOTS.
+local BAG_SCAN_MAX = math.max(BAG_COUNT, 5)
 
 local db
 local anchor
@@ -71,6 +73,11 @@ local GetItemInfoCompat = (C_Item and C_Item.GetItemInfo) or GetItemInfo
 local GetItemSpellCompat = (C_Item and C_Item.GetItemSpell) or GetItemSpell
 local GetItemCountCompat = (C_Item and C_Item.GetItemCount) or GetItemCount
 local GetSpellDescriptionCompat = (C_Spell and C_Spell.GetSpellDescription) or GetSpellDescription
+
+local function GetBagSlotCount(bag)
+    local ok, count = pcall(GetNumSlots, bag)
+    return ok and tonumber(count) or 0
+end
 
 local function HasDuration(spellID)
     local text = GetSpellDescriptionCompat and GetSpellDescriptionCompat(spellID)
@@ -173,16 +180,14 @@ local function GetWeaponRequirement(itemID)
     if requirement then
         return requirement
     end
-    local _, _, _, _, _, classID = GetItemInfoInstantCompat(itemID)
-    if classID ~= ITEM_CLASS_CONSUMABLE then
-        return nil
-    end
     local name = GetItemInfoCompat(itemID)
     if not name then
         return nil
     end
     -- Forever-only or future items not listed above still get the right rule
-    -- from their name. Special stones are checked before generic sharpening.
+    -- from their name. Do not require classID == Consumable: Classic stores
+    -- stones as Trade Goods and Forever variants can use another class.
+    -- Special stones are checked before generic sharpening.
     if name:find("Weightstone") then
         return "blunt"
     end
@@ -359,8 +364,8 @@ local function FindMissingItems()
     local weaponSlots = GetWeaponSlots()
     local seen, missing = {}, {}
 
-    for bag = 0, BAG_COUNT do
-        for slot = 1, GetNumSlots(bag) or 0 do
+    for bag = 0, BAG_SCAN_MAX do
+        for slot = 1, GetBagSlotCount(bag) do
             local itemID = GetSlotItemID(bag, slot)
             if itemID and not seen[itemID] and not db.ignored[itemID] then
                 seen[itemID] = true
@@ -437,8 +442,8 @@ local function PrintDebugUnsafe()
     local weaponSlots = GetWeaponSlots()
     local seen = {}
     print(CHAT_PREFIX .. "consumables in your bags:")
-    for bag = 0, BAG_COUNT do
-        for slot = 1, GetNumSlots(bag) or 0 do
+    for bag = 0, BAG_SCAN_MAX do
+        for slot = 1, GetBagSlotCount(bag) do
             local itemID = GetSlotItemID(bag, slot)
             if itemID and not seen[itemID] then
                 seen[itemID] = true
@@ -1752,8 +1757,8 @@ local function CollectOptionItems()
             table.insert(items, { id = itemID, category = GetItemCategory(itemID) or "added" })
         end
     end
-    for bag = 0, BAG_COUNT do
-        for slot = 1, GetNumSlots(bag) or 0 do
+    for bag = 0, BAG_SCAN_MAX do
+        for slot = 1, GetBagSlotCount(bag) do
             local itemID = GetSlotItemID(bag, slot)
             if itemID then
                 addItem(itemID)

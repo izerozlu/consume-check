@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.15 - Game Version 1.60.2
+
+_2026-01-01_
+
+### Fixed
+
+- **Weapon stones (Heavy Sharpening Stone)**: weapon stones are now recognized by name even when the client gives them a non-consumable item class, and bag scanning includes an extra bag/reagent slot when the client exposes one, so missing stones show reliably
+
 ## 1.4.14 - Game Version 1.60.2
 
 _2026-01-01_

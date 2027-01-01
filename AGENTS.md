@@ -147,6 +147,10 @@ Nothing else — no assets, docs, `AGENTS.md`, or build script.
   `GetWeaponSlots` / `GetWeaponSlotFor` (temporary weapon enchants matched to
   equipped weapon subclasses), `GetTrackInfo`,
   `GetItemCategory`, `CATEGORIES` (display order + header names).
+- **`GetWeaponRequirement`** — weapon-stone IDs plus name fallback (**no classID
+  filter**: stones can be Consumable or Trade Goods), bag scan uses
+  `BAG_SCAN_MAX = max(NUM_BAG_SLOTS, 5)` with `GetBagSlotCount` pcall for extra
+  bag/reagent slots on Forever clients.
 - **`FindMissingItems`** — bag scan, dedupe, buff checks by spell ID *and* name,
   the Well-Fed rule, sorted by category then name.
 - **`PrintDebugUnsafe`** — `/ccheck debug`: every bag consumable and why it shows.
