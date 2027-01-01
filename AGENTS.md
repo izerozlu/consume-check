@@ -157,7 +157,8 @@ Nothing else — no assets, docs, `AGENTS.md`, or build script.
 - **Edit Mode integration** — `getGridSpacing` (read live, never cached),
   `centerOffsetFromAnchor`, `anchorOffsetFromCenter`, `anchorOffsetFromPoint`,
   `defaultAnchorOffsets`, `setAnchorPoint`, `snapAxis`, `snapToGrid`, `applyLayout`,
-  attached anchor modal (`anchor.anchorModal`, `updateAnchorModal`, `positionAnchorModal`),
+  anchor chooser in the settings window (`optionsFrame.AnchorButtons`,
+  `updateAnchorButtons`),
   snap-guide overlay (`createSnapOverlay` / `updateSnapPreview`),
   sample content (`SAMPLE_SECTIONS`, `updateSampleContent` — 4 mock sections
   with 3/2/2/1 icons, mirroring live headers, spacing, insets, counts, and gold
@@ -248,9 +249,9 @@ User-driven decisions, in order they were made:
 Engineering invariants:
 
 - **Stored anchor defaults to `LEFT` but is user-selectable (`LEFT`, `CENTER`,
-  `RIGHT`)** via the simple modal attached to the selected mock-up
-  (`anchor.anchorModal`, `setAnchorPoint`, `updateAnchorModal`,
-  `positionAnchorModal`). Offsets (`db.x`, `db.y`) are relative to that chosen
+  `RIGHT`)** via the **Anchor: Left / Center / Right** row inside the
+  Consume Check settings window (`optionsFrame.AnchorButtons`, `setAnchorPoint`,
+  `updateAnchorButtons`). Offsets (`db.x`, `db.y`) are relative to that chosen
   point. Switching anchor preserves the current on-screen rectangle through
   `centerOffsetFromAnchor` / `anchorOffsetFromCenter`, so future width changes
   grow right (Left), both ways (Center), or left (Right). WoW's `StartMoving`

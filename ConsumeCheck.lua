@@ -51,7 +51,7 @@ local snapToGrid                 -- assigned in the Edit Mode section
 local updateDisplay              -- assigned in the Edit Mode section
 local relayoutInEditMode          -- assigned in the Edit Mode section
 local positionEditPanel, refreshEditWidgets
-local updateAnchorModal, positionAnchorModal
+local updateAnchorButtons
 local UpdateOptions
 local openEditPanel, deselectElement, setEditMode, syncEditMode
 local enterEditModeAndSelect
@@ -699,11 +699,10 @@ local function setAnchorPoint(point)
     db.x, db.y = anchorOffsetFromCenter(point, cx, cy)
     applyLayout()
     relayoutInEditMode()
-    if updateAnchorModal then
-        updateAnchorModal()
-    end
     if type(UpdateOptions) == "function" then
         UpdateOptions()
+    elseif updateAnchorButtons then
+        updateAnchorButtons()
     end
 end
 
@@ -1120,18 +1119,6 @@ updateDisplay = function()
     else
         anchor:SetSize(realWidth, realHeight)
         anchor:SetShown(realContent)
-    end
-    if anchor.anchorModal then
-        local showModal = inEdit and elementSelected
-        anchor.anchorModal:SetShown(showModal)
-        if showModal then
-            if positionAnchorModal then
-                positionAnchorModal()
-            end
-            if updateAnchorModal then
-                updateAnchorModal()
-            end
-        end
     end
 end
 
@@ -1692,81 +1679,6 @@ local function CreateAnchor()
     end
     anchor.hoverBox:Hide()
 
-    -- Simple anchor chooser attached to the mock-up while it is selected.
-    -- Left grows right, Center grows both ways, Right grows left.
-    anchor.anchorModal = CreateFrame("Frame", nil, anchor,
-        BackdropTemplateMixin and "BackdropTemplate" or nil)
-    local modal = anchor.anchorModal
-    modal:SetSize(156, 52)
-    modal:SetFrameLevel(overlayLevel + 2)
-    modal:EnableMouse(false)
-    if BackdropTemplateMixin and modal.SetBackdrop then
-        modal:SetBackdrop({
-            bgFile = "Interface\\Buttons\\WHITE8X8",
-            edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
-            edgeSize = 10,
-            insets = { left = 3, right = 3, top = 3, bottom = 3 },
-        })
-        modal:SetBackdropColor(0, 0, 0, 0.9)
-        modal:SetBackdropBorderColor(0.80, 0.58, 0.32, 1)
-    else
-        local background = modal:CreateTexture(nil, "BACKGROUND")
-        setFlatColor(background, 0, 0, 0, 0.9)
-        background:SetAllPoints()
-    end
-    modal.Title = modal:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    modal.Title:SetPoint("TOPLEFT", modal, "TOPLEFT", 8, -6)
-    modal.Title:SetText("Anchor")
-    modal.Title:SetTextColor(1, 0.8, 0.35)
-    anchor.anchorButtons = {}
-    for index, info in ipairs({ { "LEFT", "Left" }, { "CENTER", "Center" }, { "RIGHT", "Right" } }) do
-        local button = CreateFrame("Button", nil, modal, "UIPanelButtonTemplate")
-        button:SetSize(44, 20)
-        button:SetPoint("TOPLEFT", modal, "TOPLEFT", 8 + (index - 1) * 47, -24)
-        if button.SetNormalFontObject then
-            button:SetNormalFontObject("GameFontHighlightSmall")
-        end
-        button:SetText(info[2])
-        button.point = info[1]
-        button:SetScript("OnClick", function()
-            setAnchorPoint(info[1])
-        end)
-        anchor.anchorButtons[index] = button
-    end
-    modal:Hide()
-
-    positionAnchorModal = function()
-        if not (anchor and anchor.anchorModal) then
-            return
-        end
-        local box = anchor.anchorModal
-        box:ClearAllPoints()
-        local top = anchor:GetTop() or 0
-        local parentH = UIParent:GetHeight() or 0
-        if top + (box:GetHeight() or 52) + 16 <= parentH then
-            box:SetPoint("BOTTOM", anchor, "TOP", 0, EDIT_BORDER_PADDING + 8)
-        else
-            box:SetPoint("TOP", anchor, "BOTTOM", 0, -(EDIT_BORDER_PADDING + 8))
-        end
-    end
-
-    updateAnchorModal = function()
-        if not (anchor and anchor.anchorButtons) then
-            return
-        end
-        local current = validPoint(db and db.point) and db.point or "LEFT"
-        for _, button in ipairs(anchor.anchorButtons) do
-            local active = button.point == current
-            if button.SetEnabled then
-                button:SetEnabled(not active)
-            elseif active then
-                button:Disable()
-            else
-                button:Enable()
-            end
-        end
-    end
-
     createSampleContent()
     applyLayout()
 
@@ -1817,9 +1729,6 @@ local function CreateAnchor()
     anchor:SetScript("OnUpdate", function(self)
         if self.dragging and editModeActive then
             updateSnapPreview()
-            if self.anchorModal and self.anchorModal:IsShown() and positionAnchorModal then
-                positionAnchorModal()
-            end
         end
     end)
 
@@ -2120,7 +2029,10 @@ function UpdateOptions()
     optionsFrame.SizeSlider.skip = nil
     optionsFrame.ChannelButton:SetText("Channel: " .. db.soundChannel)
     UpdateSliders()
-    optionsFrame:SetHeight(math.max(displayIndex, 1) * OPTIONS_ROW_HEIGHT + 242)
+    if updateAnchorButtons then
+        updateAnchorButtons()
+    end
+    optionsFrame:SetHeight(math.max(displayIndex, 1) * OPTIONS_ROW_HEIGHT + 268)
 end
 
 -- Add the item on the cursor to the tracked list.
@@ -2221,7 +2133,7 @@ local function CreateOptions()
 
     optionsFrame.Content = CreateFrame("Frame", nil, optionsFrame)
     optionsFrame.Content:SetPoint("TOPLEFT", 14, -44)
-    optionsFrame.Content:SetPoint("BOTTOMRIGHT", -14, 190)
+    optionsFrame.Content:SetPoint("BOTTOMRIGHT", -14, 216)
 
     optionsFrame.Empty = optionsFrame.Content:CreateFontString(nil, "OVERLAY", "GameFontDisable")
     optionsFrame.Empty:SetPoint("TOPLEFT", 4, -4)
@@ -2233,7 +2145,7 @@ local function CreateOptions()
     -- Alert settings, in the style of BuffTap's alert options. The sound
     -- controls live here so everything is configured from this one window.
     optionsFrame.AlertToggle = CreateFrame("CheckButton", nil, optionsFrame, "UICheckButtonTemplate")
-    optionsFrame.AlertToggle:SetPoint("BOTTOMLEFT", 6, 132)
+    optionsFrame.AlertToggle:SetPoint("BOTTOMLEFT", 6, 158)
     local alertLabel = optionsFrame.AlertToggle:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
     alertLabel:SetPoint("LEFT", optionsFrame.AlertToggle, "RIGHT", 2, 0)
     alertLabel:SetText("Alert sound")
@@ -2248,7 +2160,7 @@ local function CreateOptions()
     -- Left-click cycles through the sounds and previews each new choice.
     optionsFrame.SoundButton = CreateFrame("Button", nil, optionsFrame, "UIPanelButtonTemplate")
     optionsFrame.SoundButton:SetSize(128, 22)
-    optionsFrame.SoundButton:SetPoint("BOTTOMRIGHT", -10, 132)
+    optionsFrame.SoundButton:SetPoint("BOTTOMRIGHT", -10, 158)
     optionsFrame.SoundButton:SetNormalFontObject("GameFontHighlightSmall")
     optionsFrame.SoundButton:SetScript("OnClick", function()
         local index = 1
@@ -2272,7 +2184,7 @@ local function CreateOptions()
     -- The indication on each missing-buff icon, cycled with left-clicks.
     optionsFrame.EffectButton = CreateFrame("Button", nil, optionsFrame, "UIPanelButtonTemplate")
     optionsFrame.EffectButton:SetSize(128, 22)
-    optionsFrame.EffectButton:SetPoint("BOTTOMLEFT", 6, 104)
+    optionsFrame.EffectButton:SetPoint("BOTTOMLEFT", 6, 130)
     optionsFrame.EffectButton:SetNormalFontObject("GameFontHighlightSmall")
     optionsFrame.EffectButton:SetScript("OnClick", function()
         local index = 1
@@ -2291,7 +2203,7 @@ local function CreateOptions()
     local sizeName = "ConsumeCheckSizeSlider"
     optionsFrame.SizeSlider = CreateFrame("Slider", sizeName, optionsFrame, "OptionsSliderTemplate")
     optionsFrame.SizeSlider:SetSize(124, 17)
-    optionsFrame.SizeSlider:SetPoint("BOTTOMRIGHT", -8, 68)
+    optionsFrame.SizeSlider:SetPoint("BOTTOMRIGHT", -8, 94)
     local sizeLow, sizeHigh = _G[sizeName .. "Low"], _G[sizeName .. "High"]
     if sizeLow then
         sizeLow:Hide()
@@ -2320,7 +2232,7 @@ local function CreateOptions()
 
     optionsFrame.ChannelButton = CreateFrame("Button", nil, optionsFrame, "UIPanelButtonTemplate")
     optionsFrame.ChannelButton:SetSize(128, 22)
-    optionsFrame.ChannelButton:SetPoint("BOTTOMLEFT", 6, 160)
+    optionsFrame.ChannelButton:SetPoint("BOTTOMLEFT", 6, 186)
     optionsFrame.ChannelButton:SetNormalFontObject("GameFontHighlightSmall")
     optionsFrame.ChannelButton:SetScript("OnClick", function()
         db.soundChannel = db.soundChannel == "Master" and "SFX" or "Master"
@@ -2331,7 +2243,7 @@ local function CreateOptions()
     -- A one-click preview of the alert sound.
     optionsFrame.TestButton = CreateFrame("Button", nil, optionsFrame, "UIPanelButtonTemplate")
     optionsFrame.TestButton:SetSize(128, 22)
-    optionsFrame.TestButton:SetPoint("BOTTOMRIGHT", -10, 160)
+    optionsFrame.TestButton:SetPoint("BOTTOMRIGHT", -10, 186)
     optionsFrame.TestButton:SetNormalFontObject("GameFontHighlightSmall")
     optionsFrame.TestButton:SetText("Test sound")
     optionsFrame.TestButton:SetScript("OnClick", function()
@@ -2343,7 +2255,7 @@ local function CreateOptions()
     local scaleName = "ConsumeCheckEditScaleSlider"
     optionsFrame.ScaleSlider = CreateFrame("Slider", scaleName, optionsFrame, "OptionsSliderTemplate")
     optionsFrame.ScaleSlider:SetSize(150, 17)
-    optionsFrame.ScaleSlider:SetPoint("BOTTOMLEFT", 8, 68)
+    optionsFrame.ScaleSlider:SetPoint("BOTTOMLEFT", 8, 94)
     local low, high = _G[scaleName .. "Low"], _G[scaleName .. "High"]
     if low then
         low:Hide()
@@ -2377,7 +2289,7 @@ local function CreateOptions()
     -- Locking blocks dragging outside Edit Mode only; in Edit Mode the
     -- element always drags, like Blizzard's own movers.
     optionsFrame.LockCheck = CreateFrame("CheckButton", "ConsumeCheckEditLock", optionsFrame, "UICheckButtonTemplate")
-    optionsFrame.LockCheck:SetPoint("BOTTOMLEFT", 6, 42)
+    optionsFrame.LockCheck:SetPoint("BOTTOMLEFT", 6, 68)
     local lockLabel = optionsFrame.LockCheck:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
     lockLabel:SetPoint("LEFT", optionsFrame.LockCheck, "RIGHT", 2, 0)
     lockLabel:SetText("Lock position")
@@ -2391,7 +2303,7 @@ local function CreateOptions()
     -- Rest-zone hiding: the row vanishes in inns and major cities. Edit Mode
     -- ignores it, so the element can still be seen and placed there.
     optionsFrame.RestCheck = CreateFrame("CheckButton", "ConsumeCheckEditRest", optionsFrame, "UICheckButtonTemplate")
-    optionsFrame.RestCheck:SetPoint("BOTTOMLEFT", 150, 42)
+    optionsFrame.RestCheck:SetPoint("BOTTOMLEFT", 150, 68)
     local restLabel = optionsFrame.RestCheck:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
     restLabel:SetPoint("LEFT", optionsFrame.RestCheck, "RIGHT", 2, 0)
     restLabel:SetText("Hide in rest zones")
@@ -2405,7 +2317,7 @@ local function CreateOptions()
 
     optionsFrame.ResetButton = CreateFrame("Button", nil, optionsFrame, "UIPanelButtonTemplate")
     optionsFrame.ResetButton:SetSize(90, 22)
-    optionsFrame.ResetButton:SetPoint("BOTTOMRIGHT", -8, 104)
+    optionsFrame.ResetButton:SetPoint("BOTTOMRIGHT", -8, 130)
     optionsFrame.ResetButton:SetNormalFontObject("GameFontHighlightSmall")
     optionsFrame.ResetButton:SetText("Reset")
     optionsFrame.ResetButton:SetScript("OnClick", function()
@@ -2416,9 +2328,7 @@ local function CreateOptions()
         applyLayout()
         updateDisplay()
         refreshEditWidgets()
-        if updateAnchorModal then
-            updateAnchorModal()
-        end
+        UpdateOptions()
         relayoutInEditMode()
     end)
 
@@ -2427,6 +2337,40 @@ local function CreateOptions()
     optionsFrame.XSlider:SetPoint("BOTTOMLEFT", 8, 8)
     optionsFrame.YSlider = CreatePositionSlider("Y", "y")
     optionsFrame.YSlider:SetPoint("BOTTOMRIGHT", -8, 8)
+
+    -- Anchor chooser: Left grows right, Center grows both ways, Right grows left.
+    optionsFrame.AnchorLabel = optionsFrame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    optionsFrame.AnchorLabel:SetPoint("BOTTOMLEFT", optionsFrame, "BOTTOMLEFT", 8, 45)
+    optionsFrame.AnchorLabel:SetText("Anchor")
+    optionsFrame.AnchorButtons = {}
+    for index, info in ipairs({ { "LEFT", "Left" }, { "CENTER", "Center" }, { "RIGHT", "Right" } }) do
+        local button = CreateFrame("Button", nil, optionsFrame, "UIPanelButtonTemplate")
+        button:SetSize(44, 20)
+        button:SetPoint("BOTTOMLEFT", optionsFrame, "BOTTOMLEFT", 60 + (index - 1) * 48, 40)
+        button:SetNormalFontObject("GameFontHighlightSmall")
+        button:SetText(info[2])
+        button.point = info[1]
+        button:SetScript("OnClick", function()
+            setAnchorPoint(info[1])
+        end)
+        optionsFrame.AnchorButtons[index] = button
+    end
+    updateAnchorButtons = function()
+        if not (optionsFrame and optionsFrame.AnchorButtons) then
+            return
+        end
+        local current = validPoint(db and db.point) and db.point or "LEFT"
+        for _, button in ipairs(optionsFrame.AnchorButtons) do
+            local active = button.point == current
+            if button.SetEnabled then
+                button:SetEnabled(not active)
+            elseif active then
+                button:Disable()
+            else
+                button:Enable()
+            end
+        end
+    end
 
     editWidgets = { optionsFrame.ScaleSlider, optionsFrame.SizeSlider, optionsFrame.LockCheck, optionsFrame.RestCheck }
     optionsFrame:Hide()

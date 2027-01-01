@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.17 - Game Version 1.60.2
+
+_2026-01-01_
+
+### Changed
+
+- **Anchor chooser** moved from the separate attached popup into the **Consume Check settings window** as an inline **Anchor: Left / Center / Right** row above the position sliders.
+
 ## 1.4.16 - Game Version 1.60.2
 
 _2026-01-01_
