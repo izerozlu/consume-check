@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.13 - Game Version 1.60.2
+
+_2026-01-01_
+
+### Changed
+
+- **Left anchoring**: the row is now anchored by its left edge so width changes (live content, mock-up, icon size) grow to the right instead of shifting the left edge. Existing saved positions are migrated automatically.
+
 ## 1.4.12 — Game Version 1.60.2
 
 _2026-12-28_

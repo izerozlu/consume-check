@@ -42,7 +42,6 @@ local AddCursorItem
 local lastMissingCount = 0
 local shownButtons, shownLabels = 0, 0 -- real content laid out by the last refresh
 local realWidth, realHeight = 0, 0     -- its size, restored when Edit Mode closes
-local sampleWidth = 0            -- mock row width while Edit Mode shows it
 local editModeActive = false      -- mirror of Blizzard's Edit Mode state
 local elementSelected = false     -- is our element the selected one
 local snapToGrid                 -- assigned in the Edit Mode section
@@ -565,8 +564,8 @@ local function getGridSpacing()
 end
 
 -- Converts any anchor into a UIParent-center offset, so snapping can always
--- work with a CENTER anchor. WoW's StartMoving rewrites CENTER into corner
--- anchors, so GetPoint must never be assumed to return CENTER.
+-- work from the frame's center. WoW's StartMoving rewrites the anchor point,
+-- so GetPoint must never be assumed to return the stored point.
 local function centerOffsetFromAnchor(point, x, y)
     point = point or "CENTER"
     x, y = tonumber(x) or 0, tonumber(y) or 0
@@ -592,14 +591,26 @@ local function centerOffsetFromAnchor(point, x, y)
     return x + dx, y + dy
 end
 
--- The mock row in Edit Mode has a different width than the live row. Keep the
--- live row's left edge as the shared anchor: shifting the mock's center by half
--- the scaled width difference puts both rows' left edges at the same place.
-local function editMockOffsetX()
-    if not (editModeActive and anchor and realWidth > 0 and sampleWidth > 0) then
-        return 0
-    end
-    return (sampleWidth - realWidth) * (anchor:GetScale() or 1) / 2
+-- Stored anchor is LEFT against UIParent's LEFT, so width changes (live rows,
+-- the Edit Mode mock, icon sizes) grow to the right from the same left edge.
+local function leftAnchorFromCenter(cx, cy)
+    local parentW = UIParent:GetWidth() or 0
+    local frameW = (anchor and anchor:GetWidth() or 0) * (anchor and anchor:GetScale() or 1)
+    return parentW / 2 + cx - frameW / 2, cy
+end
+
+-- Converts any anchor point into the stored LEFT offset for the current frame.
+local function leftAnchorFromPoint(point, x, y)
+    local cx, cy = centerOffsetFromAnchor(point, x, y)
+    return leftAnchorFromCenter(cx, cy)
+end
+
+-- Horizontally centered position for the live row, expressed as LEFT offset.
+local function centeredLeftX()
+    local parentW = UIParent:GetWidth() or 0
+    local width = realWidth > 0 and realWidth or (anchor and anchor:GetWidth() or 0)
+    local scale = (db and db.scale) or (anchor and anchor:GetScale()) or 1
+    return parentW / 2 - width * scale / 2
 end
 
 -- Blizzard snaps whichever of the left edge / center / right edge is closest
@@ -624,29 +635,29 @@ snapToGrid = function()
     local spacing = getGridSpacing()
     local point, _, _, x, y = anchor:GetPoint()
     local cx, cy = centerOffsetFromAnchor(point, x, y)
-    local offsetX = editMockOffsetX()
     cx = snapAxis(cx, anchor:GetWidth() * anchor:GetScale(), spacing)
     cy = snapAxis(cy, anchor:GetHeight() * anchor:GetScale(), spacing)
-    -- Invariant: the stored anchor is always CENTER + offsets from UIParent's
-    -- center; corner anchors are converted here. In Edit Mode the stored
-    -- offset describes the live row, so subtract the mock centering shift.
-    db.point, db.x, db.y = "CENTER", cx - offsetX, cy
+    -- Invariant: the stored anchor is always LEFT from UIParent's left edge;
+    -- StartMoving's corner anchors are converted here.
+    local leftX, leftY = leftAnchorFromCenter(cx, cy)
+    db.point, db.x, db.y = "LEFT", leftX, leftY
     anchor:ClearAllPoints()
-    anchor:SetPoint("CENTER", UIParent, "CENTER", cx, cy)
+    anchor:SetPoint("LEFT", UIParent, "LEFT", leftX, leftY)
 end
 
--- Re-anchors and re-scales the frame from the saved variables.
+-- Re-anchors and re-scales the frame from the saved variables. Older saves may
+-- still carry a non-LEFT point until the next refresh migrates them.
 local function applyLayout()
     if not (anchor and db) then
         return
     end
     anchor:SetScale(db.scale)
-    local x = db.x
-    if db.point == "CENTER" then
-        x = x + editMockOffsetX()
-    end
     anchor:ClearAllPoints()
-    anchor:SetPoint(db.point, UIParent, db.point, x, db.y)
+    if db.point == "LEFT" then
+        anchor:SetPoint("LEFT", UIParent, "LEFT", db.x, db.y)
+    else
+        anchor:SetPoint(db.point, UIParent, db.point, db.x, db.y)
+    end
 end
 
 -- Realigns to the grid whenever the display relayouts in Edit Mode (size or
@@ -877,10 +888,7 @@ local function updateSampleContent(show)
         width = x - COLUMN_GAP
     end
     if show then
-        sampleWidth = width
         anchor:SetSize(width, LABEL_HEIGHT + size + 6)
-    else
-        sampleWidth = 0
     end
 end
 
@@ -1061,15 +1069,9 @@ updateDisplay = function()
     local realContent = lastMissingCount > 0 and not db.hidden and not restingHidden()
     updateSampleContent(inEdit)
     if inEdit then
-        if not anchor.dragging and not db.position then
-            applyLayout() -- keep the live row's left edge while showing the mock
-        end
         anchor:Show()
     else
         anchor:SetSize(realWidth, realHeight)
-        if not anchor.dragging and not db.position then
-            applyLayout() -- restore the live row's stored anchor on exit
-        end
         anchor:SetShown(realContent)
     end
 end
@@ -1548,13 +1550,18 @@ local function RefreshUnsafe()
         PlayAlert()
     end
 
-    -- A position saved by an older version: convert it now that the frame's
-    -- size is known (the offsets depend on it).
+    -- Migrate old position formats to the canonical LEFT anchor now that the
+    -- frame's size is known. CENTER saves wait for a real width so a new
+    -- install left-centers the first row that actually appears.
     if db.position then
         local p = db.position
         local cx, cy = centerOffsetFromAnchor(p[1], p[3], p[4])
         db.point, db.x, db.y = "CENTER", cx, cy
         db.position = nil
+    end
+    if db.point ~= "LEFT" and (db.point ~= "CENTER" or realWidth > 0) then
+        local leftX, leftY = leftAnchorFromPoint(db.point, db.x, db.y)
+        db.point, db.x, db.y = "LEFT", leftX, leftY
         applyLayout()
     end
     updateDisplay()
@@ -1649,15 +1656,10 @@ local function CreateAnchor()
         -- Persist the raw anchor first, so the drag is never lost even if
         -- snapping is skipped.
         local point, _, _, x, y = self:GetPoint()
+        local leftX, leftY = leftAnchorFromPoint(point, x, y)
+        db.point, db.x, db.y = "LEFT", leftX, leftY
         if editModeActive then
-            -- Store the live row's center that has the same left edge as the
-            -- dragged mock, then snap the mock and persist the snapped value.
-            local cx, cy = centerOffsetFromAnchor(point, x, y)
-            db.point, db.x, db.y = "CENTER", cx - editMockOffsetX(), cy
             snapToGrid()
-        else
-            db.point = validPoint(point) and point or "CENTER"
-            db.x, db.y = tonumber(x) or 0, tonumber(y) or 0
         end
         self.dragOrigin = nil
         if wasDragged then
@@ -1827,7 +1829,7 @@ local function GetHeaderRow(index)
 end
 
 -- Creates one of the two position sliders. Dragging a slider moves the frame
--- by exact pixels; the labels always show the stored CENTER offsets.
+-- by exact pixels; the labels show the stored LEFT offset and vertical center.
 local function CreatePositionSlider(name, key)
     local slider = CreateFrame("Slider", "ConsumeCheck" .. name .. "Slider", optionsFrame, "OptionsSliderTemplate")
     slider:SetSize(124, 17)
@@ -1873,12 +1875,12 @@ local function UpdateSliders()
         optionsFrame.XSlider.Label:SetText("X (frame hidden)")
         return
     end
-    local maxX = math.floor(UIParent:GetWidth() / 2)
+    local maxX = math.floor(UIParent:GetWidth())
     local maxY = math.floor(UIParent:GetHeight() / 2)
-    optionsFrame.XSlider:SetMinMaxValues(-maxX, maxX)
+    optionsFrame.XSlider:SetMinMaxValues(0, maxX)
     optionsFrame.YSlider:SetMinMaxValues(-maxY, maxY)
     optionsFrame.XSlider.skip = true
-    optionsFrame.XSlider:SetValue(math.max(-maxX, math.min(maxX, db.x)))
+    optionsFrame.XSlider:SetValue(math.max(0, math.min(maxX, db.x)))
     optionsFrame.XSlider.skip = nil
     optionsFrame.YSlider.skip = true
     optionsFrame.YSlider:SetValue(math.max(-maxY, math.min(maxY, db.y)))
@@ -2242,9 +2244,9 @@ local function CreateOptions()
     optionsFrame.ResetButton:SetNormalFontObject("GameFontHighlightSmall")
     optionsFrame.ResetButton:SetText("Reset")
     optionsFrame.ResetButton:SetScript("OnClick", function()
-        db.point, db.x, db.y = "CENTER", PANEL_DEFAULTS.x, PANEL_DEFAULTS.y
         db.scale = PANEL_DEFAULTS.scale
         db.locked = PANEL_DEFAULTS.locked
+        db.point, db.x, db.y = "LEFT", centeredLeftX(), PANEL_DEFAULTS.y
         applyLayout()
         updateDisplay()
         refreshEditWidgets()
@@ -2555,7 +2557,7 @@ SlashCmdList.CONSUMECHECK = function(msg)
         print(CHAT_PREFIX .. "all hidden items show again.")
         UpdateOptions()
     elseif msg == "move" then
-        db.point, db.x, db.y = "CENTER", 0, -170
+        db.point, db.x, db.y = "LEFT", centeredLeftX(), -170
         applyLayout()
         refreshEditWidgets()
         print(CHAT_PREFIX .. "frame moved back to the center.")
@@ -2623,7 +2625,7 @@ frame:SetScript("OnEvent", function(self, event, arg1)
         CreateAnchor()
         if db.position then
             -- Position saved by an older version: keep the old anchor for now;
-            -- the first refresh converts it to CENTER + offsets.
+            -- the first refresh converts it to the stored LEFT anchor.
             anchor:ClearAllPoints()
             anchor:SetPoint(db.position[1], UIParent, db.position[2], db.position[3], db.position[4])
         end

@@ -46,7 +46,7 @@ ConsumeCheck is a World of Warcraft addon for the **WoW: Forever** client (versi
 - **Show/hide individual items** with a checkbox in the options list
 - **Alerts**: toggle the sound, cycle sounds, test the current sound, pick the channel, and choose the icon indication
 - **Icon size**: 20–48 px, snapped to 20 / 24 / 28 / 32 / 36 / 40 / 48
-- **Position**: X/Y sliders, drag in Edit Mode, or reset to default
+- **Position**: left-anchored row that grows rightward as content changes, with X/Y sliders, drag in Edit Mode, or reset to default
 - **Scale**: 0.5–2.0
 - **Lock position** (outside Edit Mode only)
 - **Hide in rest zones** (inns and major cities)

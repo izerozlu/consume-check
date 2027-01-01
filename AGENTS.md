@@ -151,7 +151,8 @@ Nothing else — no assets, docs, `AGENTS.md`, or build script.
   the Well-Fed rule, sorted by category then name.
 - **`PrintDebugUnsafe`** — `/ccheck debug`: every bag consumable and why it shows.
 - **Edit Mode integration** — `getGridSpacing` (read live, never cached),
-  `centerOffsetFromAnchor`, `editMockOffsetX`, `snapAxis`, `snapToGrid`, `applyLayout`,
+  `centerOffsetFromAnchor`, `leftAnchorFromCenter`, `leftAnchorFromPoint`,
+  `centeredLeftX`, `snapAxis`, `snapToGrid`, `applyLayout`,
   snap-guide overlay (`createSnapOverlay` / `updateSnapPreview`),
   sample content (`SAMPLE_SECTIONS`, `updateSampleContent` — 4 mock sections
   with 3/2/2/1 icons, mirroring live headers, spacing, insets, counts, and gold
@@ -235,16 +236,19 @@ User-driven decisions, in order they were made:
    padding before the visible border line, so the line renders **flush with the
    anchor** while the center wash is inset back to the element bounds.
    Leaving Edit Mode must immediately re-enable the real buttons' mouse (not
-   just show them). The mock and live rows must share the same **left edge**
-   (`editMockOffsetX` shifts the mock center by half the scaled width
-   difference; drag/snap stores the live row's center for that left edge).
+   just show them). The mock and live rows share the same **left edge**: the
+   frame is anchored at `LEFT` and width changes grow to the right.
 5. No initial chat messages on load.
 
 Engineering invariants:
 
-- **Stored anchor is always `CENTER` + offsets from UIParent's center.**
-  WoW's `StartMoving` rewrites CENTER into corner anchors; convert on save
-  (`snapToGrid`, drag stop) and migrate legacy `db.position` on first refresh.
+- **Stored anchor is always `LEFT` + offsets from UIParent's left edge**, so
+  the row has a fixed left edge and grows to the right as its width changes
+  (including live content, Edit Mode mock, and icon size). `db.x` is the left
+  edge from UIParent's left, `db.y` is the vertical center offset. WoW's
+  `StartMoving` rewrites the anchor point; convert on save (`snapToGrid`, drag
+  stop) and migrate legacy `db.position` and old `CENTER` saves on first
+  refresh (`centeredLeftX` centers new/reset rows).
 - Grid spacing is an Edit Mode user setting: read it live on every use, never
   cache; hard fallback 64. Snap picks whichever of left/center/right edge is
   closest to a grid line (Blizzard's magnetism, 8 px range).
