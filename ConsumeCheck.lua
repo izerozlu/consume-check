@@ -42,6 +42,7 @@ local AddCursorItem
 local lastMissingCount = 0
 local shownButtons, shownLabels = 0, 0 -- real content laid out by the last refresh
 local realWidth, realHeight = 0, 0     -- its size, restored when Edit Mode closes
+local LAYOUT_VERSION = 2          -- v2 = LEFT anchor migration done after load settles
 local editModeActive = false      -- mirror of Blizzard's Edit Mode state
 local elementSelected = false     -- is our element the selected one
 local snapToGrid                 -- assigned in the Edit Mode section
@@ -1550,19 +1551,31 @@ local function RefreshUnsafe()
         PlayAlert()
     end
 
-    -- Migrate old position formats to the canonical LEFT anchor now that the
-    -- frame's size is known. CENTER saves wait for a real width so a new
-    -- install left-centers the first row that actually appears.
+    -- Legacy position formats are converted to CENTER offsets immediately,
+    -- but the anchor migration to LEFT waits until the loading hold passes so
+    -- bags and auras are settled. A transient wide row right after login used
+    -- to bake a far-left edge into the saved LEFT offset.
     if db.position then
         local p = db.position
         local cx, cy = centerOffsetFromAnchor(p[1], p[3], p[4])
         db.point, db.x, db.y = "CENTER", cx, cy
         db.position = nil
-    end
-    if db.point ~= "LEFT" and (db.point ~= "CENTER" or realWidth > 0) then
-        local leftX, leftY = leftAnchorFromPoint(db.point, db.x, db.y)
-        db.point, db.x, db.y = "LEFT", leftX, leftY
         applyLayout()
+    end
+    if db.layoutVersion ~= LAYOUT_VERSION then
+        local settled = type(GetTime) ~= "function" or GetTime() >= (alertHoldUntil or 0)
+        if settled then
+            if db.point == "LEFT" then
+                -- 1.4.13 could save a left edge measured against an unstable
+                -- row width. Recenter once, keeping the saved vertical spot.
+                db.x = centeredLeftX()
+            else
+                local leftX, leftY = leftAnchorFromPoint(db.point, db.x, db.y)
+                db.point, db.x, db.y = "LEFT", leftX, leftY
+            end
+            db.layoutVersion = LAYOUT_VERSION
+            applyLayout()
+        end
     end
     updateDisplay()
     relayoutInEditMode()
@@ -2615,6 +2628,7 @@ frame:SetScript("OnEvent", function(self, event, arg1)
         db.point = validPoint(db.point) and db.point or "CENTER"
         db.x = tonumber(db.x) or 0
         db.y = tonumber(db.y) or -170
+        db.layoutVersion = tonumber(db.layoutVersion)
         db.scale = tonumber(db.scale) or 1
         db.scale = math.max(0.5, math.min(2, db.scale))
         db.locked = db.locked == true
@@ -2653,6 +2667,10 @@ frame:SetScript("OnEvent", function(self, event, arg1)
         -- so the login buff check does not ding in your ears.
         alertHoldUntil = GetTime() + 3
         QueueRefresh()
+        if db and db.layoutVersion ~= LAYOUT_VERSION then
+            -- Retry the delayed LEFT-anchor migration once the hold has passed.
+            C_Timer.After(3.2, QueueRefresh)
+        end
         syncEditMode()
     elseif event == "PLAYER_REGEN_DISABLED" then
         -- Entering combat while Edit Mode is somehow open: treat it as closed.

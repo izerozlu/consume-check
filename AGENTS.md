@@ -247,8 +247,12 @@ Engineering invariants:
   (including live content, Edit Mode mock, and icon size). `db.x` is the left
   edge from UIParent's left, `db.y` is the vertical center offset. WoW's
   `StartMoving` rewrites the anchor point; convert on save (`snapToGrid`, drag
-  stop) and migrate legacy `db.position` and old `CENTER` saves on first
-  refresh (`centeredLeftX` centers new/reset rows).
+  stop). Legacy `db.position`/`CENTER` saves migrate to `LEFT` **only after the
+  3 s loading hold** (`LAYOUT_VERSION`, `alertHoldUntil`, retry via
+  `C_Timer.After(3.2, QueueRefresh)`), because right after login the row can be
+  transiently wider than settled and would bake a far-left edge into `db.x`.
+  Saves already at `LEFT` without `layoutVersion == 2` (the 1.4.13 bad
+  migration) are recentered once with `centeredLeftX`.
 - Grid spacing is an Edit Mode user setting: read it live on every use, never
   cache; hard fallback 64. Snap picks whichever of left/center/right edge is
   closest to a grid line (Blizzard's magnetism, 8 px range).

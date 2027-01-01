@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.4.14 - Game Version 1.60.2
+
+_2026-01-01_
+
+### Fixed
+
+- **Left anchor migration**: legacy `CENTER` saves now convert to the left anchor only after bags and auras settle after login, instead of baking in a transient full-row width that could place the row far to the left
+- Saves already migrated to a bad far-left edge by 1.4.13 are recentered once, keeping their saved vertical position
+
 ## 1.4.13 - Game Version 1.60.2
 
 _2026-01-01_
