@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.4.19 - Game Version 1.60.2
+
+_2027-01-02_
+
+### Added
+
+- **Consumable animations**: clicking a consumable plays a quick golden pop with expanding rings, a star glint, and flying sparks. When the item leaves the row, its icon shatters into spinning shards and rising embers while the remaining icons and headers slide smoothly into place.
+- Added an **Animations** checkbox in the settings window and `/ccheck anim` to toggle the effects. The click burst runs on a non-secure effect layer and still plays in combat; reflow animations only run out of combat.
+
 ## 1.4.18 - Game Version 1.60.2
 
 _2027-01-02_

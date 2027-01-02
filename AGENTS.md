@@ -21,8 +21,9 @@ defensive: API shims, type checks, and `pcall` around anything Blizzard-owned.
 | Path | Purpose |
 | --- | --- |
 | `ConsumeCheck.toc` | Addon metadata. Loads only `ConsumeCheck.lua`. SavedVariables **per character**: `ConsumeCheckDB`. Bump `## Version` on behavior changes. |
-| `ConsumeCheck.lua` | The entire addon (~2400 lines, single file by design). See code map below. |
+| `ConsumeCheck.lua` | The entire addon (~4000 lines, single file by design). See code map below. |
 | `Textures/Editmode/*.blp` | Blizzard's own Edit Mode nine-slice art, extracted from the client: `editmodeui`, `editmodeuivertical`, `editmodeuihighlightbackground` (blue wash), `editmodeuiselectedbackground` (yellow wash). Used for the selection/hover boxes so the element reads like a default one. **Shipped in the publish archive** because the game loads them. |
+| `Textures/Fx/*.tga` | Original procedural animation sprites (`fx_ring`, `fx_glint`, `fx_mote`, `fx_streak`) for the use burst and removal dissolve, drawn additively on the non-secure effect layer. **Shipped in the publish archive** because the game loads them. |
 | `assets/image.jpeg` | Addon icon for the GitHub/CurseForge project listing (1024x1024). Site asset only — never loaded by the game, excluded from the publish archive. |
 | `build.mjs` | Dev tooling — bumps the version in the `.toc` and builds the publish archive (`node build.mjs`). Not shipped. |
 | `ConsumeCheck.zip` | The publish archive — rebuilt before each release, always kept in this folder (git-ignored). |
@@ -109,6 +110,11 @@ ConsumeCheck/Textures/Editmode/editmodeui.blp
 ConsumeCheck/Textures/Editmode/editmodeuihighlightbackground.blp
 ConsumeCheck/Textures/Editmode/editmodeuiselectedbackground.blp
 ConsumeCheck/Textures/Editmode/editmodeuivertical.blp
+ConsumeCheck/Textures/Fx/
+ConsumeCheck/Textures/Fx/fx_glint.tga
+ConsumeCheck/Textures/Fx/fx_mote.tga
+ConsumeCheck/Textures/Fx/fx_ring.tga
+ConsumeCheck/Textures/Fx/fx_streak.tga
 ```
 
 Nothing else — no assets, docs, `AGENTS.md`, or build script.
@@ -170,8 +176,19 @@ Nothing else — no assets, docs, `AGENTS.md`, or build script.
 - **Icon buttons** — `GetButton` (SecureActionButtonTemplate + BackdropTemplate,
   bronze border, gold indication strips, pulse animations), `ApplyEffect` /
   `StopEffect`, `EFFECTS`, `SIZES`.
+- **Use/removal animations** — `Anim` (wrapped in a function to keep its locals
+  out of Lua's 200-local main chunk limit): non-secure `fxLayer` above the icons;
+  `PlayUseBurst` (icon pop, rings, glint, sparks; combat-safe), `SpawnExitEffect`
+  (icon shatters into nine spinning pieces plus ring, glint and rising embers),
+  `StartLayoutAnimation` (entry/exit staging plus eased reflow of remaining
+  icons and header labels), `CaptureLayoutState`, `CancelLayoutAnimation`,
+  `StopAllAnimations`, `OnCombatStartAnimations` / `OnCombatEndAnimations`.
+  `animationHoldingRect` keeps the anchor shown at its old size while the last
+  item's exit effect plays. `db.animations` (default true) gates it; settings
+  checkbox and `/ccheck anim` toggle it.
 - **`RefreshUnsafe`** — the layout engine: groups missing items into sections,
-  places headers + icons, sizes the frame, fires alerts, migrates old positions.
+  places headers + icons, sizes the frame, fires alerts, migrates old positions,
+  and hands the old/new snapshot to `Anim.StartLayoutAnimation`.
   Wrapped by `Safe` as `Refresh`; `QueueRefresh` coalesces event storms (0.3 s).
 - **Options window** — `CollectOptionItems`, `GetItemRow` / `GetHeaderRow`,
   `UpdateOptions` (list + dynamic width/height), `CreateOptions` (all controls),
@@ -213,6 +230,12 @@ Nothing else — no assets, docs, `AGENTS.md`, or build script.
   box with the element name. Settings window visible iff the element is
   selected; Escape closes it. `/ccheck options` opens Edit Mode and selects the
   element in one step.
+- Animations: clicking a consumable plays a golden pop/ring/glint/spark burst
+  immediately; when an item leaves, its icon shatters and dissolves into rising
+  embers while remaining icons and headers slide into place with eased motion.
+  Works with combat-safe layering (click burst on a non-secure effect layer;
+  layout motion only out of combat). Toggle with the **Animations** checkbox in
+  the settings window or `/ccheck anim`.
 - Position controls: X/Y pixel sliders, scale 0.5–2, lock (outside Edit Mode
   only), hide in rest zones, reset.
 - Combat-safe: secure buttons never touched in combat (refresh deferred to
@@ -275,6 +298,14 @@ Engineering invariants:
   before the hooks existed.
 - Secure button attributes change only out of combat; in combat set
   `pendingRefresh` and retry on regen. Combat forcibly closes Edit Mode state.
+- Animations never touch secure button frame attributes. The click burst and
+  exit visuals live on the mouse-disabled `fxLayer`; layout motion (reflow,
+  entrance/exit fades, secure `SetPoint`/`SetAlpha`) only runs out of combat.
+  Entering combat stops effects and marks any interrupted layout for a refresh
+  on `PLAYER_REGEN_ENABLED`; entering Edit Mode stops animations and snaps.
+  Keep `db.animations == false` snapping instantly and skipping exits.
+- `Anim` lives in an anonymous function because the main chunk sits near Lua's
+  200-local limit; add new helper locals inside that closure, not at top level.
 - `db` values are coerced to valid defaults on load, never trusted; legacy
   fields migrate (`db.pulse` → `db.indication`, `db.position` → CENTER).
 - Sounds resolve through the client's `SOUNDKIT` table with a Ding (12867)

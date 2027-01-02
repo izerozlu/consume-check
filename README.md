@@ -10,7 +10,7 @@ ConsumeCheck is a World of Warcraft addon for the **WoW: Forever** client (versi
 
 - Scans your bags and shows tracked consumables whose buff is not active
 - Groups items side by side into **Elixir**, **Flask**, **Food**, **Potion**, **Scroll**, **Weapon**, and **Custom** sections, with a count in each header
-- **Left-click** an icon to use the item (secure action buttons)
+- **Left-click** an icon to use the item (secure action buttons) with a quick golden burst; when the item leaves the row its icon shatters into embers and the remaining icons slide into place
 - **Right-click** an icon to hide it from the row
 - **Drop** an item on the row or the options window to add it as a **Custom** item
 - Stacks show their count on the icon, and clicking still uses the item normally
@@ -47,6 +47,7 @@ ConsumeCheck is a World of Warcraft addon for the **WoW: Forever** client (versi
 - **Show/hide individual items** with a checkbox in the options list
 - **Alerts**: toggle the sound, cycle sounds, test the current sound, pick the channel, and choose the icon indication
 - **Icon size**: 20–48 px, snapped to 20 / 24 / 28 / 32 / 36 / 40 / 48
+- **Animations**: toggle the use/removal effects (on by default)
 - **Position**: user-selectable Left/Center/Right anchor that grows from the chosen edge as content changes, with X/Y sliders, drag in Edit Mode, or reset to default (legacy saved positions convert once the login UI settles)
 - **Scale**: 0.5–2.0
 - **Lock position** (outside Edit Mode only)
@@ -57,7 +58,7 @@ ConsumeCheck is a World of Warcraft addon for the **WoW: Forever** client (versi
 
 ### Safe by Design
 
-- **Combat-safe**: secure button attributes are never changed in combat; refreshes wait for combat to end, and icons are greyed out while you fight
+- **Combat-safe**: secure button attributes are never changed in combat; refreshes wait for combat to end, and icons are greyed out while you fight. The click burst uses a non-secure effect layer, so it still plays in combat
 - **Silent login**: no chat messages on load; chat output only happens for your actions and errors
 - **Defensive**: every Blizzard-owned API and Edit Mode hook is type-checked or `pcall`-guarded
 - **Single-file addon** with no dependencies — no Ace, no libraries, no build step required to use it
@@ -86,6 +87,7 @@ All chat commands use `/ccheck`. Everything can also be changed from the Edit Mo
 | `/ccheck debug` | List every consumable in your bags and explain why it is shown or not. |
 | `/ccheck test` | Preview the current alert sound. |
 | `/ccheck alert` | Toggle alert sounds on or off. |
+| `/ccheck anim` | Toggle use/removal animations on or off. |
 | `/ccheck interval <5-60>` | Set the minimum seconds between alert sounds. |
 | `/ccheck channel <Master\|SFX>` | Choose the sound channel. |
 | `/ccheck sound [name]` | List sounds, or pick one: `ding`, `ready`, `raid`, `click`, `whisper`, `alarm1`, `alarm3`, `quest`. |
@@ -99,6 +101,7 @@ All chat commands use `/ccheck`. Everything can also be changed from the Edit Mo
 | `ConsumeCheck.toc` | Addon manifest (`Interface: 16002, 16001`, version, icon, per-character SavedVariables). |
 | `ConsumeCheck.lua` | All addon code in a single file. |
 | `Textures/Editmode/*.blp` | Blizzard Edit Mode nine-slice textures used for the selection and hover boxes. |
+| `Textures/Fx/*.tga` | Original animation sprites for the use burst and removal dissolve. |
 | `assets/image.jpeg` | Project listing icon for GitHub/CurseForge (not loaded by the game). |
 | `AGENTS.md` | Development guide, invariants, and publishing rules. |
 | `build.mjs` | Version bump and publish archive builder. |
@@ -122,4 +125,4 @@ node build.mjs --to 1.4.5    # set an exact version
 node build.mjs --dry-run     # preview the version change
 ```
 
-The script bumps `## Version:` in the `.toc`, rebuilds `ConsumeCheck.zip` from scratch, and verifies the archive contains only `ConsumeCheck.toc`, `ConsumeCheck.lua`, and the four files under `Textures/Editmode/` inside a `ConsumeCheck/` folder. Assets, docs, the build script, git metadata, and the previous archive stay out.
+The script bumps `## Version:` in the `.toc`, rebuilds `ConsumeCheck.zip` from scratch, and verifies the archive contains only `ConsumeCheck.toc`, `ConsumeCheck.lua`, the four files under `Textures/Editmode/`, and the four files under `Textures/Fx/` inside a `ConsumeCheck/` folder. Assets, docs, the build script, git metadata, and the previous archive stay out.

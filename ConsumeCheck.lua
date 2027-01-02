@@ -49,6 +49,7 @@ local editModeActive = false      -- mirror of Blizzard's Edit Mode state
 local elementSelected = false     -- is our element the selected one
 local snapToGrid                 -- assigned in the Edit Mode section
 local updateDisplay              -- assigned in the Edit Mode section
+local animationHoldingRect       -- assigned in the animation section
 local relayoutInEditMode          -- assigned in the Edit Mode section
 local positionEditPanel, refreshEditWidgets
 local updateAnchorButtons
@@ -1132,8 +1133,14 @@ updateDisplay = function()
     if inEdit then
         anchor:Show()
     else
-        anchor:SetSize(realWidth, realHeight)
-        anchor:SetShown(realContent)
+        local holdWidth, holdHeight = animationHoldingRect and animationHoldingRect()
+        if holdWidth then
+            anchor:SetSize(holdWidth, holdHeight or realHeight)
+            anchor:Show()
+        else
+            anchor:SetSize(realWidth, realHeight)
+            anchor:SetShown(realContent)
+        end
     end
 end
 
@@ -1276,9 +1283,1103 @@ local function SetBorderColor(button, color)
     button:SetBackdropBorderColor(color[1], color[2], color[3])
 end
 
+-- ── Use / removal animations ────────────────────────────────────────────
+-- Consumable clicks and row changes play short, original effects. All visuals
+-- live on a non-secure layer above the icons, so the click burst is safe in
+-- combat. Layout motion (icon reflow, entry/exit fades) only runs out of
+-- combat, where secure button positions may legally change.
+-- Wrapped in a function so these implementation locals stay out of the main
+-- chunk, which sits near Lua's 200-local ceiling.
+local Anim = (function()
+local FX_PATH = "Interface\\AddOns\\ConsumeCheck\\Textures\\Fx\\"
+local FX_RING = "fx_ring.tga"
+local FX_GLINT = "fx_glint.tga"
+local FX_MOTE = "fx_mote.tga"
+local FX_STREAK = "fx_streak.tga"
+local FX_COLOR_GOLD = { 1.00, 0.79, 0.32 }
+local FX_COLOR_HOT = { 1.00, 0.93, 0.66 }
+local FX_COLOR_WHITE = { 1.00, 0.98, 0.91 }
+local FX_DEFAULT_ICON = "Interface\\Icons\\INV_Misc_QuestionMark"
+
+local fxLayer, fxDriver
+local activeEffects = {}
+local freeSprites, freeGhosts, freeLabelGhosts = {}, {}, {}
+local layoutAnim
+local anchorHoldUntil, anchorHoldWidth, anchorHoldHeight
+local animationNeedsRefresh = false
+local animationBroken = false
+local StepAnimations, StepLayoutAnimation
+
+local function clamp01(value)
+    if value < 0 then
+        return 0
+    elseif value > 1 then
+        return 1
+    end
+    return value
+end
+
+local function smoothRange(edge0, edge1, value)
+    if edge0 == edge1 then
+        return value >= edge1 and 1 or 0
+    end
+    local t = clamp01((value - edge0) / (edge1 - edge0))
+    return t * t * (3 - 2 * t)
+end
+
+local function easeOutCubic(t)
+    t = clamp01(t)
+    local inverse = 1 - t
+    return 1 - inverse * inverse * inverse
+end
+
+-- Small overshoot so entering icons land with a little weight.
+local function easeOutSoftBack(t)
+    t = clamp01(t)
+    local c1 = 1.15
+    local c3 = c1 + 1
+    local x = t - 1
+    return 1 + c3 * x * x * x + c1 * x * x
+end
+
+local function EnsureAnimationSystem()
+    if fxDriver then
+        return fxLayer ~= nil
+    end
+    if not anchor then
+        return false
+    end
+    local ok = pcall(function()
+        fxLayer = CreateFrame("Frame", nil, anchor)
+        fxLayer:SetPoint("TOPLEFT", anchor, "TOPLEFT", 0, 0)
+        fxLayer:SetSize(1, 1)
+        fxLayer:EnableMouse(false)
+        fxLayer:SetFrameLevel((anchor:GetFrameLevel() or 1) + 20)
+        fxLayer:Hide()
+        fxDriver = CreateFrame("Frame", nil, UIParent)
+        fxDriver:Hide()
+        fxDriver:SetScript("OnUpdate", function(_, elapsed)
+            local success, err = pcall(StepAnimations, elapsed)
+            if not success and not animationBroken then
+                animationBroken = true
+                print(CHAT_PREFIX .. "animation error: " .. tostring(err))
+                if fxLayer then
+                    fxLayer:Hide()
+                end
+                if fxDriver then
+                    fxDriver:Hide()
+                end
+            end
+        end)
+    end)
+    if not ok then
+        fxLayer, fxDriver = nil, nil
+        return false
+    end
+    return true
+end
+
+local function WakeAnimations()
+    if not EnsureAnimationSystem() then
+        return false
+    end
+    if fxLayer and not fxLayer:IsShown() then
+        fxLayer:Show()
+    end
+    if fxDriver and not fxDriver:IsShown() then
+        fxDriver:Show()
+    end
+    return true
+end
+
+local function AddEffect(effect)
+    activeEffects[#activeEffects + 1] = effect
+    WakeAnimations()
+end
+
+local function ReleaseSprite(sprite)
+    if not sprite then
+        return
+    end
+    local tex = sprite.tex
+    if tex then
+        tex:Hide()
+        tex:ClearAllPoints()
+    end
+    sprite.texture = nil
+    freeSprites[#freeSprites + 1] = sprite
+end
+
+local function HideSprite(sprite)
+    if sprite and sprite.tex then
+        sprite.tex:Hide()
+    end
+end
+
+local function AcquireSprite()
+    local sprite = table.remove(freeSprites)
+    if not sprite then
+        sprite = { tex = fxLayer:CreateTexture(nil, "OVERLAY") }
+    end
+    return sprite
+end
+
+local function SetSpriteImage(sprite, texture, blend, wrapped)
+    if sprite.texture ~= texture or sprite.blend ~= blend or sprite.wrapped ~= wrapped then
+        sprite.texture, sprite.blend, sprite.wrapped = texture, blend, wrapped
+        local tex = sprite.tex
+        if wrapped then
+            local ok = pcall(tex.SetTexture, tex, texture, "CLAMP", "CLAMP", "LINEAR")
+            if not ok then
+                pcall(tex.SetTexture, tex, texture)
+            end
+        else
+            pcall(tex.SetTexture, tex, texture)
+        end
+        if tex.SetBlendMode then
+            tex:SetBlendMode(blend)
+        end
+    end
+end
+
+local function PlaceSprite(sprite, x, y, width, height, color, alpha, rotation)
+    local tex = sprite.tex
+    tex:ClearAllPoints()
+    tex:SetPoint("CENTER", fxLayer, "TOPLEFT", x, -y)
+    tex:SetSize(width, height)
+    tex:SetVertexColor(color[1], color[2], color[3])
+    tex:SetAlpha(clamp01(alpha))
+    if tex.SetRotation then
+        pcall(tex.SetRotation, tex, rotation or 0)
+    end
+    tex:Show()
+end
+
+local function DrawFxSprite(sprite, file, x, y, width, height, color, alpha, rotation)
+    SetSpriteImage(sprite, FX_PATH .. file, "ADD", true)
+    sprite.tex:SetTexCoord(0, 1, 0, 1)
+    PlaceSprite(sprite, x, y, width, height, color, alpha, rotation)
+end
+
+local function DrawIconShard(sprite, texture, u0, v0, u1, v1, x, y, width, height, alpha, rotation)
+    SetSpriteImage(sprite, texture, "BLEND", false)
+    sprite.tex:SetTexCoord(u0, u1, v0, v1)
+    PlaceSprite(sprite, x, y, width, height, FX_COLOR_WHITE, alpha, rotation)
+end
+
+local function AcquireGhost()
+    local ghost = table.remove(freeGhosts)
+    if ghost then
+        return ghost
+    end
+    local template = BackdropTemplateMixin and "BackdropTemplate" or nil
+    ghost = CreateFrame("Frame", nil, fxLayer, template)
+    ghost:EnableMouse(false)
+    ghost:SetFrameLevel((anchor:GetFrameLevel() or 1) + 22)
+    if ghost.SetBackdrop then
+        ghost:SetBackdrop({
+            bgFile = "Interface\\Buttons\\WHITE8X8",
+            edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
+            edgeSize = 10,
+            insets = { left = 2, right = 2, top = 2, bottom = 2 },
+        })
+        ghost:SetBackdropColor(0, 0, 0, 0.8)
+        ghost:SetBackdropBorderColor(0.80, 0.58, 0.32, 1)
+    else
+        local background = ghost:CreateTexture(nil, "BACKGROUND")
+        setFlatColor(background, 0, 0, 0, 0.8)
+        background:SetAllPoints()
+    end
+    ghost.Icon = ghost:CreateTexture(nil, "ARTWORK")
+    ghost.Icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
+    ghost.Icon:SetPoint("TOPLEFT", BORDER_INSET, -BORDER_INSET)
+    ghost.Icon:SetPoint("BOTTOMRIGHT", -BORDER_INSET, BORDER_INSET)
+    ghost.Count = ghost:CreateFontString(nil, "OVERLAY", "NumberFontNormal")
+    ghost.Count:SetPoint("BOTTOMRIGHT", -3, 3)
+    ghost.Flash = ghost:CreateTexture(nil, "OVERLAY")
+    ghost.Flash:SetTexture("Interface\\Buttons\\WHITE8X8")
+    if ghost.Flash.SetBlendMode then
+        ghost.Flash:SetBlendMode("ADD")
+    end
+    ghost.Flash:SetVertexColor(1, 0.92, 0.72, 0.55)
+    ghost.Flash:SetPoint("TOPLEFT", BORDER_INSET, -BORDER_INSET)
+    ghost.Flash:SetPoint("BOTTOMRIGHT", -BORDER_INSET, BORDER_INSET)
+    ghost.Flash:SetAlpha(0)
+    ghost:Hide()
+    return ghost
+end
+
+local function ReleaseGhost(ghost)
+    if not ghost then
+        return
+    end
+    ghost:Hide()
+    freeGhosts[#freeGhosts + 1] = ghost
+end
+
+local function RepositionGhost(ghost, cx, cy)
+    ghost:ClearAllPoints()
+    ghost:SetPoint("CENTER", fxLayer, "TOPLEFT", cx, -cy)
+end
+
+local function ConfigureGhost(ghost, iconTexture, count, cx, cy, size, alpha, scale)
+    ghost:SetSize(size, size)
+    RepositionGhost(ghost, cx, cy)
+    if ghost.SetScale then
+        ghost:SetScale(scale or 1)
+    end
+    pcall(ghost.Icon.SetTexture, ghost.Icon, iconTexture or FX_DEFAULT_ICON)
+    ghost.Icon:SetVertexColor(1, 1, 1)
+    if ghost.Icon.SetDesaturated then
+        ghost.Icon:SetDesaturated(combatActive())
+    end
+    ghost.Count:SetText(count or "")
+    ghost.Flash:SetAlpha(0)
+    ghost:SetAlpha(alpha or 1)
+    ghost:Show()
+end
+
+local function AcquireLabelGhost()
+    local label = table.remove(freeLabelGhosts)
+    if label then
+        return label
+    end
+    label = fxLayer:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    label:SetTextColor(1, 0.8, 0.35)
+    return label
+end
+
+local function ReleaseLabelGhost(label)
+    if not label then
+        return
+    end
+    label:Hide()
+    freeLabelGhosts[#freeLabelGhosts + 1] = label
+end
+
+local function PlaceButtonAt(button, x, y)
+    if not button then
+        return
+    end
+    button:ClearAllPoints()
+    button:SetPoint("TOPLEFT", anchor, "TOPLEFT", x, y)
+end
+
+local function PlaceLabelAt(label, x)
+    if not label then
+        return
+    end
+    label:ClearAllPoints()
+    label:SetPoint("TOPLEFT", anchor, "TOPLEFT", x, 0)
+end
+
+-- A quick golden pop on click: the icon lunges forward, rings expand, a star
+-- glint flashes, and a few sparks fly out. Safe in combat because only the
+-- non-secure effect layer is touched.
+local function PlayUseBurst(button)
+    if not db or db.animations == false or editModeActive or not button then
+        return
+    end
+    if not EnsureAnimationSystem() then
+        return
+    end
+    local icon = button.iconTexture
+    if (not icon or icon == "") and button.Icon and button.Icon.GetTexture then
+        icon = button.Icon:GetTexture()
+    end
+    if not icon or icon == "" then
+        icon = FX_DEFAULT_ICON
+    end
+    local count = button.Count and button.Count:GetText() or ""
+    local _, _, px, py = button:GetPoint()
+    px = tonumber(px) or button.layoutX or 0
+    py = tonumber(py) or button.layoutY or -LABEL_HEIGHT
+    local width = button:GetWidth() or (db.iconSize or ICON_SIZE)
+    local height = button:GetHeight() or width
+    local cx, cy = px + width / 2, -py + height / 2
+    local scale = width / 32
+
+    local ghost = AcquireGhost()
+    ConfigureGhost(ghost, icon, count, cx, cy, width, 1, 1)
+    local ring1, ring2 = AcquireSprite(), AcquireSprite()
+    local glint1, glint2 = AcquireSprite(), AcquireSprite()
+    local particles = {}
+    for i = 1, 12 do
+        local angle = math.random() * math.pi * 2
+        particles[#particles + 1] = {
+            sprite = AcquireSprite(),
+            kind = "mote",
+            angle = angle,
+            distance = width * (0.55 + math.random() * 0.95),
+            rise = width * (0.10 + math.random() * 0.28),
+            life = 0.34 + math.random() * 0.22,
+            delay = math.random() * 0.03,
+            size = (2.4 + math.random() * 4.2) * scale,
+            alpha = 0.75 + math.random() * 0.25,
+            phase = math.random() * math.pi * 2,
+            color = (i % 3 == 0) and FX_COLOR_HOT or FX_COLOR_GOLD,
+        }
+    end
+    for i = 1, 5 do
+        local angle = (i - 1) * (math.pi * 2 / 5) + math.random() * 0.5
+        particles[#particles + 1] = {
+            sprite = AcquireSprite(),
+            kind = "streak",
+            angle = angle,
+            distance = width * (0.95 + math.random() * 0.55),
+            life = 0.26 + math.random() * 0.10,
+            delay = 0.01 + math.random() * 0.02,
+            length = width * (0.36 + math.random() * 0.26),
+            thick = math.max(1.8, 3.2 * scale),
+            alpha = 0.85,
+            color = (i % 2 == 0) and FX_COLOR_HOT or FX_COLOR_WHITE,
+        }
+    end
+
+    AddEffect({
+        t = 0,
+        duration = 0.60,
+        update = function(_, t)
+            local ghostProgress = clamp01(t / 0.24)
+            if ghostProgress < 1 then
+                local eased = easeOutCubic(ghostProgress)
+                ghost:SetScale(1 + 0.26 * eased)
+                ghost:SetAlpha((1 - ghostProgress) ^ 1.25)
+                ghost.Flash:SetAlpha(0.55 * (1 - ghostProgress) ^ 2)
+            elseif ghost:IsShown() then
+                ghost:Hide()
+            end
+
+            local ringProgress = clamp01(t / 0.44)
+            if ringProgress < 1 then
+                local span = width * (0.85 + 2.35 * easeOutCubic(ringProgress))
+                local alpha = 0.85 * smoothRange(0, 0.10, ringProgress) * (1 - ringProgress) ^ 1.6
+                DrawFxSprite(ring1, FX_RING, cx, cy, span, span, FX_COLOR_GOLD, alpha, 0)
+            else
+                HideSprite(ring1)
+            end
+            local ringTime2 = t - 0.06
+            local ringProgress2 = clamp01(ringTime2 / 0.40)
+            if ringTime2 > 0 and ringProgress2 < 1 then
+                local span = width * (0.70 + 2.05 * easeOutCubic(ringProgress2))
+                local alpha = 0.55 * smoothRange(0, 0.12, ringProgress2) * (1 - ringProgress2) ^ 1.8
+                DrawFxSprite(ring2, FX_RING, cx, cy, span, span, FX_COLOR_WHITE, alpha, 0)
+            else
+                HideSprite(ring2)
+            end
+
+            local glintProgress = clamp01(t / 0.40)
+            if glintProgress < 1 then
+                local eased = easeOutCubic(glintProgress)
+                local span = width * (0.72 + 1.42 * eased)
+                local alpha = 0.95 * smoothRange(0, 0.12, glintProgress) * (1 - glintProgress) ^ 1.55
+                DrawFxSprite(glint1, FX_GLINT, cx, cy, span, span, FX_COLOR_WHITE, alpha, -0.35 + 0.8 * eased)
+                local span2 = width * (0.42 + 0.95 * eased)
+                local alpha2 = 0.70 * smoothRange(0, 0.14, glintProgress) * (1 - glintProgress) ^ 1.7
+                DrawFxSprite(glint2, FX_GLINT, cx, cy, span2, span2, FX_COLOR_GOLD, alpha2, 0.5 - 0.9 * eased)
+            else
+                HideSprite(glint1)
+                HideSprite(glint2)
+            end
+
+            for _, particle in ipairs(particles) do
+                local localTime = t - particle.delay
+                local progress = clamp01(localTime / particle.life)
+                if localTime <= 0 or progress >= 1 then
+                    HideSprite(particle.sprite)
+                elseif particle.kind == "mote" then
+                    local eased = easeOutCubic(progress)
+                    local distance = particle.distance * eased
+                    local x = cx + math.cos(particle.angle) * distance
+                    local y = cy + math.sin(particle.angle) * distance - particle.rise * progress * progress
+                    local twinkle = 0.75 + 0.25 * math.sin(particle.phase + progress * 12)
+                    local alpha = smoothRange(0, 0.10, progress) * (1 - progress) ^ 1.35
+                        * particle.alpha * twinkle
+                    local size = particle.size * (0.75 + 0.45 * (1 - progress))
+                    DrawFxSprite(particle.sprite, FX_MOTE, x, y, size, size, particle.color, alpha, 0)
+                else
+                    local eased = easeOutCubic(progress)
+                    local distance = particle.distance * eased
+                    local x = cx + math.cos(particle.angle) * distance
+                    local y = cy + math.sin(particle.angle) * distance - width * 0.12 * progress * progress
+                    local alpha = (1 - progress) ^ 1.45 * particle.alpha
+                    local length = particle.length * (1 - 0.35 * progress)
+                    DrawFxSprite(particle.sprite, FX_STREAK, x, y, length, particle.thick,
+                        particle.color, alpha, -particle.angle)
+                end
+            end
+        end,
+        finish = function()
+            ReleaseGhost(ghost)
+            ReleaseSprite(ring1)
+            ReleaseSprite(ring2)
+            ReleaseSprite(glint1)
+            ReleaseSprite(glint2)
+            for _, particle in ipairs(particles) do
+                ReleaseSprite(particle.sprite)
+            end
+        end,
+    })
+end
+
+-- The icon leaves by shattering into nine spinning pieces while a ring flashes
+-- and golden embers drift upward. Returns the effect's total time so the row
+-- can stay shown while the last item fades.
+local function SpawnExitEffect(old, cx, cy, delay)
+    if not EnsureAnimationSystem() then
+        return 0
+    end
+    local icon = old.icon
+    if not icon or icon == "" then
+        icon = FX_DEFAULT_ICON
+    end
+    local size = old.w or old.h or 32
+    local scale = size / 32
+    local ghost = AcquireGhost()
+    ConfigureGhost(ghost, icon, old.count or "", cx, cy, size, 1, 1)
+    local ring = AcquireSprite()
+    local glint = AcquireSprite()
+
+    local shards = {}
+    local cell = 1 / 3
+    local iconMin, iconMax = 0.07, 0.93
+    local pieceSize = size / 3 + 0.8
+    for row = 0, 2 do
+        for col = 0, 2 do
+            local u0 = iconMin + (iconMax - iconMin) * (col * cell)
+            local u1 = iconMin + (iconMax - iconMin) * ((col + 1) * cell)
+            local v0 = iconMin + (iconMax - iconMin) * (row * cell)
+            local v1 = iconMin + (iconMax - iconMin) * ((row + 1) * cell)
+            local dx, dy = col - 1, row - 1
+            if dx == 0 and dy == 0 then
+                local angle = math.random() * math.pi * 2
+                dx, dy = math.cos(angle) * 0.35, math.sin(angle) * 0.35 - 0.45
+            else
+                local length = math.sqrt(dx * dx + dy * dy)
+                dx, dy = dx / length, dy / length
+            end
+            local jitter = (math.random() - 0.5) * 0.35
+            local cosJ, sinJ = math.cos(jitter), math.sin(jitter)
+            shards[#shards + 1] = {
+                sprite = AcquireSprite(),
+                u0 = u0, v0 = v0, u1 = u1, v1 = v1,
+                x = cx + (col - 1) * (size / 3),
+                y = cy + (row - 1) * (size / 3),
+                dirX = dx * cosJ - dy * sinJ,
+                dirY = dx * sinJ + dy * cosJ,
+                travel = size * (0.30 + math.random() * 0.42),
+                lift = size * (0.18 + math.random() * 0.30),
+                spin = (math.random() - 0.5) * 4.2,
+                life = 0.44 + math.random() * 0.10,
+                delay = math.random() * 0.02,
+            }
+        end
+    end
+
+    local embers = {}
+    for i = 1, 14 do
+        embers[#embers + 1] = {
+            sprite = AcquireSprite(),
+            x = cx + (math.random() - 0.5) * size * 0.72,
+            y = cy + (math.random() - 0.5) * size * 0.60,
+            rise = size * (0.55 + math.random() * 0.95),
+            sway = size * (0.04 + math.random() * 0.11),
+            phase = math.random() * math.pi * 2,
+            life = 0.48 + math.random() * 0.38,
+            delay = math.random() * 0.09,
+            size = (2.1 + math.random() * 3.6) * scale,
+            alpha = 0.72 + math.random() * 0.28,
+            color = (i % 3 == 0) and FX_COLOR_WHITE
+                or ((i % 2 == 0) and FX_COLOR_HOT or FX_COLOR_GOLD),
+        }
+    end
+
+    local effect = {
+        t = 0,
+        delay = delay or 0,
+        duration = 1.02,
+        update = function(_, t)
+            local ghostProgress = clamp01(t / 0.26)
+            if ghostProgress < 1 then
+                local eased = easeOutCubic(ghostProgress)
+                ghost:SetScale(1 + 0.10 * eased)
+                RepositionGhost(ghost, cx, cy - 4 * eased)
+                ghost:SetAlpha((1 - ghostProgress) ^ 1.15)
+                ghost.Flash:SetAlpha(0.55 * (1 - ghostProgress) ^ 2)
+            elseif ghost:IsShown() then
+                ghost:Hide()
+            end
+
+            local ringProgress = clamp01(t / 0.46)
+            if ringProgress < 1 then
+                local span = size * (0.95 + 2.05 * easeOutCubic(ringProgress))
+                local alpha = 0.78 * smoothRange(0, 0.08, ringProgress) * (1 - ringProgress) ^ 1.55
+                DrawFxSprite(ring, FX_RING, cx, cy, span, span, FX_COLOR_GOLD, alpha, 0)
+            else
+                HideSprite(ring)
+            end
+
+            local glintProgress = clamp01(t / 0.42)
+            if glintProgress < 1 then
+                local eased = easeOutCubic(glintProgress)
+                local span = size * (0.55 + 1.25 * eased)
+                local alpha = 0.88 * smoothRange(0, 0.10, glintProgress) * (1 - glintProgress) ^ 1.65
+                DrawFxSprite(glint, FX_GLINT, cx, cy, span, span, FX_COLOR_WHITE, alpha, 0.25 + 0.65 * eased)
+            else
+                HideSprite(glint)
+            end
+
+            for _, shard in ipairs(shards) do
+                local localTime = t - shard.delay
+                local progress = clamp01(localTime / shard.life)
+                if localTime <= 0 or progress >= 1 then
+                    HideSprite(shard.sprite)
+                else
+                    local eased = easeOutCubic(progress)
+                    local x = shard.x + shard.dirX * shard.travel * eased
+                    local y = shard.y + shard.dirY * shard.travel * eased - shard.lift * progress * progress
+                    local alpha = (1 - progress) ^ 1.15
+                    local piece = pieceSize * (1 - 0.32 * progress)
+                    DrawIconShard(shard.sprite, icon, shard.u0, shard.v0, shard.u1, shard.v1,
+                        x, y, piece, piece, alpha, shard.spin * progress)
+                end
+            end
+
+            for _, ember in ipairs(embers) do
+                local localTime = t - ember.delay
+                local progress = clamp01(localTime / ember.life)
+                if localTime <= 0 or progress >= 1 then
+                    HideSprite(ember.sprite)
+                else
+                    local eased = easeOutCubic(progress)
+                    local x = ember.x + math.sin(ember.phase + progress * 6.2) * ember.sway
+                    local y = ember.y - ember.rise * eased
+                    local alpha = smoothRange(0, 0.12, progress) * (1 - progress) ^ 1.55 * ember.alpha
+                    local sizeNow = ember.size * (0.78 + 0.22 * math.sin(ember.phase + progress * 14))
+                    DrawFxSprite(ember.sprite, FX_MOTE, x, y, sizeNow, sizeNow, ember.color, alpha, 0)
+                end
+            end
+        end,
+        finish = function()
+            ReleaseGhost(ghost)
+            ReleaseSprite(ring)
+            ReleaseSprite(glint)
+            for _, shard in ipairs(shards) do
+                ReleaseSprite(shard.sprite)
+            end
+            for _, ember in ipairs(embers) do
+                ReleaseSprite(ember.sprite)
+            end
+        end,
+    }
+    AddEffect(effect)
+    return effect.delay + effect.duration
+end
+
+local function SpawnLabelGhost(text, x, delay)
+    if not text or text == "" or not EnsureAnimationSystem() then
+        return 0
+    end
+    local ghost = AcquireLabelGhost()
+    ghost:SetText(text)
+    ghost:SetAlpha(1)
+    ghost:ClearAllPoints()
+    ghost:SetPoint("TOPLEFT", fxLayer, "TOPLEFT", x, 0)
+    ghost:Show()
+    local effect = {
+        t = 0,
+        delay = delay or 0,
+        duration = 0.26,
+        update = function(_, t)
+            local progress = clamp01(t / 0.26)
+            local eased = easeOutCubic(progress)
+            ghost:ClearAllPoints()
+            ghost:SetPoint("TOPLEFT", fxLayer, "TOPLEFT", x, 4 * eased)
+            ghost:SetAlpha((1 - progress) ^ 1.2)
+        end,
+        finish = function()
+            ReleaseLabelGhost(ghost)
+        end,
+    }
+    AddEffect(effect)
+    return effect.delay + effect.duration
+end
+
+-- Captures where every visible icon and header is right now, before Refresh
+-- rewrites them. Reading GetPoint also picks up mid-flight positions when a
+-- new refresh lands while an earlier slide is still moving.
+local function CaptureLayoutState()
+    local state = {
+        buttons = {},
+        order = {},
+        labels = {},
+        labelOrder = {},
+        anchorW = anchor:GetWidth() or 0,
+        anchorH = anchor:GetHeight() or 0,
+    }
+    for index = 1, shownButtons do
+        local button = buttons[index]
+        if button and button:IsShown() and button.itemID then
+            local _, _, pointX, pointY = button:GetPoint()
+            pointX = tonumber(pointX) or button.layoutX or 0
+            pointY = tonumber(pointY) or button.layoutY or -LABEL_HEIGHT
+            local width = button:GetWidth() or (db and db.iconSize) or ICON_SIZE
+            local height = button:GetHeight() or width
+            state.buttons[button.itemID] = {
+                id = button.itemID,
+                x = pointX,
+                y = pointY,
+                w = width,
+                h = height,
+                icon = button.iconTexture or (button.Icon and button.Icon:GetTexture()) or FX_DEFAULT_ICON,
+                count = button.Count and button.Count:GetText() or "",
+            }
+            state.order[#state.order + 1] = button.itemID
+        end
+    end
+    for index = 1, shownLabels do
+        local label = headerLabels[index]
+        if label and label:IsShown() and label.category then
+            local _, _, pointX = label:GetPoint()
+            pointX = tonumber(pointX) or label.layoutX or 0
+            state.labels[label.category] = {
+                category = label.category,
+                x = pointX,
+                text = label:GetText() or "",
+            }
+            state.labelOrder[#state.labelOrder + 1] = label.category
+        end
+    end
+    return state
+end
+
+StepLayoutAnimation = function(dt)
+    local anim = layoutAnim
+    if not anim then
+        return
+    end
+    anim.time = anim.time + dt
+    local time = anim.time
+    for _, entry in ipairs(anim.buttons) do
+        local button = entry.button
+        if button then
+            local localTime = time - (entry.delay or 0)
+            if localTime < 0 then
+                -- Keep the initial state set by StartLayoutAnimation.
+            elseif localTime >= (entry.duration or 0.30) then
+                if not entry.done then
+                    entry.done = true
+                    PlaceButtonAt(button, entry.toX, entry.toY)
+                    if button.SetAlpha then
+                        button:SetAlpha(1)
+                    end
+                end
+            else
+                local progress = localTime / (entry.duration or 0.30)
+                if entry.kind == "enter" then
+                    local eased = easeOutSoftBack(progress)
+                    PlaceButtonAt(button, entry.toX, entry.toY - 6 * (1 - eased))
+                    if button.SetAlpha then
+                        button:SetAlpha(smoothRange(0, 0.7, progress))
+                    end
+                else
+                    local eased = easeOutCubic(progress)
+                    PlaceButtonAt(button,
+                        entry.fromX + (entry.toX - entry.fromX) * eased,
+                        entry.fromY + (entry.toY - entry.fromY) * eased)
+                    if button.SetAlpha then
+                        button:SetAlpha(1)
+                    end
+                end
+            end
+        end
+    end
+    for _, entry in ipairs(anim.labels) do
+        local label = entry.label
+        if label then
+            local localTime = time - (entry.delay or 0)
+            if localTime < 0 then
+                -- Keep the initial state.
+            elseif localTime >= (entry.duration or 0.30) then
+                if not entry.done then
+                    entry.done = true
+                    PlaceLabelAt(label, entry.toX)
+                    if label.SetAlpha then
+                        label:SetAlpha(1)
+                    end
+                end
+            else
+                local progress = localTime / (entry.duration or 0.30)
+                if entry.kind == "enter" then
+                    PlaceLabelAt(label, entry.toX)
+                    if label.SetAlpha then
+                        label:SetAlpha(smoothRange(0, 1, progress))
+                    end
+                else
+                    local eased = easeOutCubic(progress)
+                    PlaceLabelAt(label, entry.fromX + (entry.toX - entry.fromX) * eased)
+                    if label.SetAlpha then
+                        label:SetAlpha(1)
+                    end
+                end
+            end
+        end
+    end
+    if time >= anim.total then
+        for _, entry in ipairs(anim.buttons) do
+            if entry.button then
+                PlaceButtonAt(entry.button, entry.toX, entry.toY)
+                if entry.button.SetAlpha then
+                    entry.button:SetAlpha(1)
+                end
+            end
+        end
+        for _, entry in ipairs(anim.labels) do
+            if entry.label then
+                PlaceLabelAt(entry.label, entry.toX)
+                if entry.label.SetAlpha then
+                    entry.label:SetAlpha(1)
+                end
+            end
+        end
+        layoutAnim = nil
+    end
+end
+
+StepAnimations = function(elapsed)
+    local dt = tonumber(elapsed) or 0
+    if dt < 0 then
+        dt = 0
+    elseif dt > 0.1 then
+        dt = 0.1
+    end
+    if layoutAnim then
+        StepLayoutAnimation(dt)
+    end
+    for index = #activeEffects, 1, -1 do
+        local effect = activeEffects[index]
+        effect.t = effect.t + dt
+        local localTime = effect.t - (effect.delay or 0)
+        if localTime > 0 and effect.update then
+            effect.update(effect, localTime)
+        end
+        if effect.t >= (effect.delay or 0) + effect.duration then
+            table.remove(activeEffects, index)
+            if effect.finish then
+                effect.finish(effect)
+            end
+        end
+    end
+    local now = GetTime()
+    if not layoutAnim and #activeEffects == 0 then
+        if anchorHoldUntil and now < anchorHoldUntil then
+            -- Keep the driver alive until the exit hold expires.
+        else
+            if anchorHoldUntil then
+                anchorHoldUntil, anchorHoldWidth, anchorHoldHeight = nil, nil, nil
+                if updateDisplay then
+                    updateDisplay()
+                end
+            end
+            if fxLayer then
+                fxLayer:Hide()
+            end
+            if fxDriver then
+                fxDriver:Hide()
+            end
+        end
+    end
+end
+
+local function CancelLayoutAnimation(snapButtons)
+    local anim = layoutAnim
+    layoutAnim = nil
+    if not anim then
+        return
+    end
+    -- Header labels are plain fontstrings, safe to settle at any time.
+    for _, entry in ipairs(anim.labels or {}) do
+        if entry.label then
+            PlaceLabelAt(entry.label, entry.toX)
+            if entry.label.SetAlpha then
+                entry.label:SetAlpha(1)
+            end
+        end
+    end
+    if snapButtons then
+        for _, entry in ipairs(anim.buttons or {}) do
+            if entry.button then
+                PlaceButtonAt(entry.button, entry.toX, entry.toY)
+                if entry.button.SetAlpha then
+                    entry.button:SetAlpha(1)
+                end
+            end
+        end
+    end
+end
+
+local function ClearEffects()
+    while #activeEffects > 0 do
+        local effect = table.remove(activeEffects)
+        if effect.finish then
+            pcall(effect.finish, effect)
+        end
+    end
+end
+
+local function StopAllAnimations(snapButtons)
+    ClearEffects()
+    CancelLayoutAnimation(snapButtons)
+    anchorHoldUntil, anchorHoldWidth, anchorHoldHeight = nil, nil, nil
+    if fxLayer then
+        fxLayer:Hide()
+    end
+    if fxDriver then
+        fxDriver:Hide()
+    end
+end
+
+local function StopAnimationsForEditMode()
+    animationNeedsRefresh = false
+    StopAllAnimations(true)
+end
+
+local function OnCombatStartAnimations()
+    local hadLayout = layoutAnim ~= nil
+    StopAllAnimations(false)
+    if hadLayout then
+        animationNeedsRefresh = true
+    end
+end
+
+local function OnCombatEndAnimations()
+    local needsRefresh = animationNeedsRefresh
+    animationNeedsRefresh = false
+    return needsRefresh
+end
+
+-- While the last missing item dissolves, keep the anchor shown at its old size
+-- so the exit effect has something to live on; it hides once the hold expires.
+animationHoldingRect = function()
+    if not anchorHoldUntil or not anchorHoldWidth then
+        return nil
+    end
+    if GetTime() >= anchorHoldUntil then
+        return nil
+    end
+    if realWidth > 0 or not db or db.hidden or restingHidden() or editModeActive or combatActive() then
+        return nil
+    end
+    return anchorHoldWidth, anchorHoldHeight or realHeight
+end
+
+-- Starts exit, entrance and reflow motion after Refresh has written the new
+-- layout. The item set must actually differ: pure size changes snap instantly.
+local function StartLayoutAnimation(previous, options)
+    if not (previous and options and db) then
+        return
+    end
+    if options.initial or not options.canAnimate or db.animations == false then
+        return
+    end
+    if editModeActive or combatActive() then
+        return
+    end
+
+    local newButtons = {}
+    local added, moved = {}, {}
+    for index = 1, shownButtons do
+        local button = buttons[index]
+        if button and button.itemID then
+            newButtons[button.itemID] = button
+            local old = previous.buttons[button.itemID]
+            local toX = button.layoutX or 0
+            local toY = button.layoutY or -LABEL_HEIGHT
+            if not old then
+                added[#added + 1] = { button = button, toX = toX, toY = toY, index = index }
+            elseif math.abs((old.x or 0) - toX) > 0.5 or math.abs((old.y or 0) - toY) > 0.5 then
+                moved[#moved + 1] = {
+                    button = button,
+                    fromX = old.x or 0,
+                    fromY = old.y or toY,
+                    toX = toX,
+                    toY = toY,
+                    index = index,
+                }
+            end
+        end
+    end
+    local removed = {}
+    for _, id in ipairs(previous.order or {}) do
+        local old = previous.buttons[id]
+        if old and not newButtons[id] then
+            removed[#removed + 1] = old
+        end
+    end
+    if #removed == 0 and #added == 0 then
+        return
+    end
+    if #removed + #added > 14 then
+        return
+    end
+
+    local newLabels = {}
+    local addedLabels, movedLabels = {}, {}
+    for index = 1, shownLabels do
+        local label = headerLabels[index]
+        if label and label.category then
+            newLabels[label.category] = label
+            local old = previous.labels[label.category]
+            local toX = label.layoutX or 0
+            if not old then
+                addedLabels[#addedLabels + 1] = { label = label, toX = toX, index = index }
+            elseif math.abs((old.x or 0) - toX) > 0.5 then
+                movedLabels[#movedLabels + 1] = {
+                    label = label,
+                    fromX = old.x or toX,
+                    toX = toX,
+                    index = index,
+                }
+            end
+        end
+    end
+    local removedLabels = {}
+    for _, category in ipairs(previous.labelOrder or {}) do
+        local old = previous.labels[category]
+        if old and not newLabels[category] then
+            removedLabels[#removedLabels + 1] = old
+        end
+    end
+
+    local maxHold = 0
+    for index, old in ipairs(removed) do
+        local delay = math.min(0.14, (index - 1) * 0.035)
+        local cx = (old.x or 0) + (old.w or ICON_SIZE) / 2
+        local cy = -(old.y or -LABEL_HEIGHT) + (old.h or old.w or ICON_SIZE) / 2
+        local endTime = SpawnExitEffect(old, cx, cy, delay) or 0
+        if endTime > maxHold then
+            maxHold = endTime
+        end
+    end
+    for index, old in ipairs(removedLabels) do
+        local delay = math.min(0.10, (index - 1) * 0.025)
+        local endTime = SpawnLabelGhost(old.text, old.x or 0, delay) or 0
+        if endTime > maxHold then
+            maxHold = endTime
+        end
+    end
+
+    local buttonEntries = {}
+    for _, entry in ipairs(moved) do
+        PlaceButtonAt(entry.button, entry.fromX, entry.fromY)
+        if entry.button.SetAlpha then
+            entry.button:SetAlpha(1)
+        end
+        buttonEntries[#buttonEntries + 1] = {
+            button = entry.button,
+            kind = "move",
+            fromX = entry.fromX,
+            fromY = entry.fromY,
+            toX = entry.toX,
+            toY = entry.toY,
+            delay = 0.03 + math.min(0.08, (entry.index - 1) * 0.012),
+            duration = 0.30,
+        }
+    end
+    for index, entry in ipairs(added) do
+        local delay = 0.05 + math.min(0.12, (index - 1) * 0.03)
+        PlaceButtonAt(entry.button, entry.toX, entry.toY - 6)
+        if entry.button.SetAlpha then
+            entry.button:SetAlpha(0)
+        end
+        buttonEntries[#buttonEntries + 1] = {
+            button = entry.button,
+            kind = "enter",
+            toX = entry.toX,
+            toY = entry.toY,
+            delay = delay,
+            duration = 0.32,
+        }
+    end
+    local labelEntries = {}
+    for _, entry in ipairs(movedLabels) do
+        PlaceLabelAt(entry.label, entry.fromX)
+        if entry.label.SetAlpha then
+            entry.label:SetAlpha(1)
+        end
+        labelEntries[#labelEntries + 1] = {
+            label = entry.label,
+            kind = "move",
+            fromX = entry.fromX,
+            toX = entry.toX,
+            delay = 0.02,
+            duration = 0.30,
+        }
+    end
+    for _, entry in ipairs(addedLabels) do
+        PlaceLabelAt(entry.label, entry.toX)
+        if entry.label.SetAlpha then
+            entry.label:SetAlpha(0)
+        end
+        labelEntries[#labelEntries + 1] = {
+            label = entry.label,
+            kind = "enter",
+            toX = entry.toX,
+            delay = 0.04,
+            duration = 0.26,
+        }
+    end
+
+    local total = 0
+    for _, entry in ipairs(buttonEntries) do
+        local finishAt = (entry.delay or 0) + (entry.duration or 0)
+        if finishAt > total then
+            total = finishAt
+        end
+    end
+    for _, entry in ipairs(labelEntries) do
+        local finishAt = (entry.delay or 0) + (entry.duration or 0)
+        if finishAt > total then
+            total = finishAt
+        end
+    end
+    if #buttonEntries > 0 or #labelEntries > 0 then
+        layoutAnim = { time = 0, total = total, buttons = buttonEntries, labels = labelEntries }
+    end
+
+    if (options.newMissing or 0) <= 0 and (#removed > 0 or #removedLabels > 0) then
+        local holdDuration = math.max(total, maxHold)
+        if holdDuration > 0 then
+            anchorHoldWidth = (previous.anchorW and previous.anchorW > 0) and previous.anchorW
+                or (anchor:GetWidth() or 0)
+            anchorHoldHeight = (previous.anchorH and previous.anchorH > 0) and previous.anchorH
+                or (anchor:GetHeight() or 0)
+            anchorHoldUntil = GetTime() + holdDuration + 0.06
+        end
+    end
+    if #activeEffects > 0 or layoutAnim or (anchorHoldUntil and GetTime() < anchorHoldUntil) then
+        WakeAnimations()
+    end
+end
+
+return {
+    PlayUseBurst = PlayUseBurst,
+    CaptureLayoutState = CaptureLayoutState,
+    CancelLayoutAnimation = CancelLayoutAnimation,
+    StartLayoutAnimation = StartLayoutAnimation,
+    StopForEditMode = StopAnimationsForEditMode,
+    OnCombatStart = OnCombatStartAnimations,
+    OnCombatEnd = OnCombatEndAnimations,
+    StopAll = StopAllAnimations,
+}
+end)()
+
 local function OnButtonPostClick(button, mouseButton, down)
     if mouseButton == "LeftButton" and down then
         PlaySound(CLICK_SOUND)
+        if db and db.animations ~= false and not editModeActive then
+            Anim.PlayUseBurst(button)
+        end
     end
     if mouseButton == "RightButton" and not down then
         db.ignored[button.itemID] = true
@@ -1505,6 +2606,13 @@ local function RefreshUnsafe()
     pendingRefresh = false
 
     local size = db.iconSize or ICON_SIZE
+    local previousLayout = Anim.CaptureLayoutState()
+    local wasInitial = lastMissing == nil
+    local wasVisible = anchor:IsShown() and not editModeActive
+        and not db.hidden and not restingHidden()
+    -- Snapshot already read any in-flight positions; drop the old slide before
+    -- the loops below rewrite every icon in place.
+    Anim.CancelLayoutAnimation(false)
     local missing = FindMissingItems()
 
     -- Sections sit side by side: one column per category, header above its icons.
@@ -1530,6 +2638,11 @@ local function RefreshUnsafe()
             .. " (" .. #group.entries .. ")")
         label:ClearAllPoints()
         label:SetPoint("TOPLEFT", anchor, "TOPLEFT", x, 0)
+        label.category = group.category
+        label.layoutX = x
+        if label.SetAlpha then
+            label:SetAlpha(1)
+        end
         label:SetShown(not editModeActive)
         -- The column is as wide as its label or its icon row, whichever is wider.
         local columnWidth = label:GetStringWidth()
@@ -1546,8 +2659,10 @@ local function RefreshUnsafe()
                 button:SetAttribute("type1", "item")
                 button:SetAttribute("item", "item:" .. entry.id)
             end
-            button.Icon:SetTexture(C_Item and C_Item.GetItemIconByID and C_Item.GetItemIconByID(entry.id)
-                or select(5, GetItemInfoInstantCompat(entry.id)))
+            local iconTexture = C_Item and C_Item.GetItemIconByID and C_Item.GetItemIconByID(entry.id)
+                or select(5, GetItemInfoInstantCompat(entry.id))
+            button.iconTexture = iconTexture
+            button.Icon:SetTexture(iconTexture)
             local count = GetItemCountCompat(entry.id) or 0
             button.Count:SetText(count > 1 and count or "")
             button:SetSize(size, size)
@@ -1556,6 +2671,11 @@ local function RefreshUnsafe()
             button:EnableMouse(not editModeActive)
             button:ClearAllPoints()
             button:SetPoint("TOPLEFT", anchor, "TOPLEFT", iconX, -LABEL_HEIGHT)
+            button.layoutX = iconX
+            button.layoutY = -LABEL_HEIGHT
+            if button.SetAlpha then
+                button:SetAlpha(1)
+            end
             iconX = iconX + size + ICON_GAP
             -- iconX is absolute: measure the icon row from the section's own
             -- start, or every later section would grow by its offset.
@@ -1635,6 +2755,12 @@ local function RefreshUnsafe()
             applyLayout()
         end
     end
+    Anim.StartLayoutAnimation(previousLayout, {
+        initial = wasInitial,
+        canAnimate = wasVisible and not editModeActive and not db.hidden
+            and not restingHidden() and not combatActive(),
+        newMissing = #missing,
+    })
     updateDisplay()
     relayoutInEditMode()
 end
@@ -2036,6 +3162,7 @@ function UpdateOptions()
     local width = math.max(OPTIONS_MIN_WIDTH, widestSection + 28)
     optionsFrame:SetWidth(math.min(width, (UIParent:GetWidth() or 1280) - 40))
     optionsFrame.AlertToggle:SetChecked(db.alertSound)
+    optionsFrame.AnimCheck:SetChecked(db.animations ~= false)
     optionsFrame.SoundButton:SetText("Sound: " .. AlertSoundName(db.alertKey))
     optionsFrame.EffectButton:SetText("Effect: " .. EffectName(db.indication))
     -- Keep the size slider synced; its label updates via OnValueChanged.
@@ -2047,7 +3174,7 @@ function UpdateOptions()
     if updateAnchorButtons then
         updateAnchorButtons()
     end
-    optionsFrame:SetHeight(math.max(displayIndex, 1) * OPTIONS_ROW_HEIGHT + 268)
+    optionsFrame:SetHeight(math.max(displayIndex, 1) * OPTIONS_ROW_HEIGHT + 294)
 end
 
 -- Add the item on the cursor to the tracked list.
@@ -2075,7 +3202,7 @@ local function CreateOptions()
     -- Mode, and there is no second window to stay consistent with.
     optionsFrame = CreateFrame("Frame", "ConsumeCheckOptions", UIParent,
         BackdropTemplateMixin and "BackdropTemplate" or nil)
-    optionsFrame:SetSize(OPTIONS_MIN_WIDTH, 266)
+    optionsFrame:SetSize(OPTIONS_MIN_WIDTH, 292)
     optionsFrame:SetFrameStrata("DIALOG")
     optionsFrame:SetClampedToScreen(true)
     optionsFrame:SetMovable(true)
@@ -2148,7 +3275,7 @@ local function CreateOptions()
 
     optionsFrame.Content = CreateFrame("Frame", nil, optionsFrame)
     optionsFrame.Content:SetPoint("TOPLEFT", 14, -44)
-    optionsFrame.Content:SetPoint("BOTTOMRIGHT", -14, 216)
+    optionsFrame.Content:SetPoint("BOTTOMRIGHT", -14, 242)
 
     optionsFrame.Empty = optionsFrame.Content:CreateFontString(nil, "OVERLAY", "GameFontDisable")
     optionsFrame.Empty:SetPoint("TOPLEFT", 4, -4)
@@ -2160,7 +3287,7 @@ local function CreateOptions()
     -- Alert settings, in the style of BuffTap's alert options. The sound
     -- controls live here so everything is configured from this one window.
     optionsFrame.AlertToggle = CreateFrame("CheckButton", nil, optionsFrame, "UICheckButtonTemplate")
-    optionsFrame.AlertToggle:SetPoint("BOTTOMLEFT", 6, 158)
+    optionsFrame.AlertToggle:SetPoint("BOTTOMLEFT", 6, 184)
     local alertLabel = optionsFrame.AlertToggle:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
     alertLabel:SetPoint("LEFT", optionsFrame.AlertToggle, "RIGHT", 2, 0)
     alertLabel:SetText("Alert sound")
@@ -2175,7 +3302,7 @@ local function CreateOptions()
     -- Left-click cycles through the sounds and previews each new choice.
     optionsFrame.SoundButton = CreateFrame("Button", nil, optionsFrame, "UIPanelButtonTemplate")
     optionsFrame.SoundButton:SetSize(128, 22)
-    optionsFrame.SoundButton:SetPoint("BOTTOMRIGHT", -10, 158)
+    optionsFrame.SoundButton:SetPoint("BOTTOMRIGHT", -10, 184)
     optionsFrame.SoundButton:SetNormalFontObject("GameFontHighlightSmall")
     optionsFrame.SoundButton:SetScript("OnClick", function()
         local index = 1
@@ -2199,7 +3326,7 @@ local function CreateOptions()
     -- The indication on each missing-buff icon, cycled with left-clicks.
     optionsFrame.EffectButton = CreateFrame("Button", nil, optionsFrame, "UIPanelButtonTemplate")
     optionsFrame.EffectButton:SetSize(128, 22)
-    optionsFrame.EffectButton:SetPoint("BOTTOMLEFT", 6, 130)
+    optionsFrame.EffectButton:SetPoint("BOTTOMLEFT", 6, 156)
     optionsFrame.EffectButton:SetNormalFontObject("GameFontHighlightSmall")
     optionsFrame.EffectButton:SetScript("OnClick", function()
         local index = 1
@@ -2247,7 +3374,7 @@ local function CreateOptions()
 
     optionsFrame.ChannelButton = CreateFrame("Button", nil, optionsFrame, "UIPanelButtonTemplate")
     optionsFrame.ChannelButton:SetSize(128, 22)
-    optionsFrame.ChannelButton:SetPoint("BOTTOMLEFT", 6, 186)
+    optionsFrame.ChannelButton:SetPoint("BOTTOMLEFT", 6, 212)
     optionsFrame.ChannelButton:SetNormalFontObject("GameFontHighlightSmall")
     optionsFrame.ChannelButton:SetScript("OnClick", function()
         db.soundChannel = db.soundChannel == "Master" and "SFX" or "Master"
@@ -2258,7 +3385,7 @@ local function CreateOptions()
     -- A one-click preview of the alert sound.
     optionsFrame.TestButton = CreateFrame("Button", nil, optionsFrame, "UIPanelButtonTemplate")
     optionsFrame.TestButton:SetSize(128, 22)
-    optionsFrame.TestButton:SetPoint("BOTTOMRIGHT", -10, 186)
+    optionsFrame.TestButton:SetPoint("BOTTOMRIGHT", -10, 212)
     optionsFrame.TestButton:SetNormalFontObject("GameFontHighlightSmall")
     optionsFrame.TestButton:SetText("Test sound")
     optionsFrame.TestButton:SetScript("OnClick", function()
@@ -2332,7 +3459,7 @@ local function CreateOptions()
 
     optionsFrame.ResetButton = CreateFrame("Button", nil, optionsFrame, "UIPanelButtonTemplate")
     optionsFrame.ResetButton:SetSize(90, 22)
-    optionsFrame.ResetButton:SetPoint("BOTTOMRIGHT", -8, 130)
+    optionsFrame.ResetButton:SetPoint("BOTTOMRIGHT", -8, 156)
     optionsFrame.ResetButton:SetNormalFontObject("GameFontHighlightSmall")
     optionsFrame.ResetButton:SetText("Reset")
     optionsFrame.ResetButton:SetScript("OnClick", function()
@@ -2346,6 +3473,27 @@ local function CreateOptions()
         UpdateOptions()
         relayoutInEditMode()
     end)
+
+    -- Use/removal effects, on by default.
+    optionsFrame.AnimCheck = CreateFrame("CheckButton", "ConsumeCheckEditAnim", optionsFrame, "UICheckButtonTemplate")
+    optionsFrame.AnimCheck:SetPoint("BOTTOMLEFT", 6, 130)
+    local animLabel = optionsFrame.AnimCheck:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    animLabel:SetPoint("LEFT", optionsFrame.AnimCheck, "RIGHT", 2, 0)
+    animLabel:SetText("Animations")
+    optionsFrame.AnimCheck:SetScript("OnClick", function(self)
+        db.animations = self:GetChecked() == true
+        if not db.animations then
+            if combatActive() then
+                Anim.OnCombatStart()
+            else
+                Anim.StopAll(true)
+                updateDisplay()
+            end
+        end
+    end)
+    function optionsFrame.AnimCheck:load()
+        self:SetChecked(db.animations ~= false)
+    end
 
     -- Position by pixels: one slider per axis, synced with dragging.
     optionsFrame.XSlider = CreatePositionSlider("X", "x")
@@ -2387,7 +3535,7 @@ local function CreateOptions()
         end
     end
 
-    editWidgets = { optionsFrame.ScaleSlider, optionsFrame.SizeSlider, optionsFrame.LockCheck, optionsFrame.RestCheck }
+    editWidgets = { optionsFrame.ScaleSlider, optionsFrame.SizeSlider, optionsFrame.LockCheck, optionsFrame.RestCheck, optionsFrame.AnimCheck }
     optionsFrame:Hide()
 end
 
@@ -2479,6 +3627,7 @@ setEditMode = function(active)
     elementSelected = false
     hideConfigWindows()
     if active then
+        Anim.StopForEditMode()
         snapToGrid()
         updateDisplay()
     else
@@ -2637,6 +3786,21 @@ SlashCmdList.CONSUMECHECK = function(msg)
         return
     end
 
+    if msg == "anim" or msg == "animations" then
+        db.animations = db.animations == false
+        print(CHAT_PREFIX .. (db.animations and "animations on." or "animations off."))
+        if not db.animations then
+            if combatActive() then
+                Anim.OnCombatStart()
+            else
+                Anim.StopAll(true)
+                updateDisplay()
+            end
+        end
+        UpdateOptions()
+        return
+    end
+
     if msg == "effect" or msg:find("^effect ") then
         local key = strtrim(msg:sub(7))
         if key == "" then
@@ -2697,7 +3861,7 @@ SlashCmdList.CONSUMECHECK = function(msg)
         db.hidden = not db.hidden
         print(CHAT_PREFIX .. (db.hidden and "frame hidden." or "frame shown."))
     else
-        print(CHAT_PREFIX .. "/ccheck (show/hide), /ccheck config or /ccheck options (the Edit Mode options window), /ccheck reset (show hidden items), /ccheck move (reset position), /ccheck debug (list consumables), /ccheck sound <name> (alert sound), /ccheck test (preview), /ccheck interval <5-60>, /ccheck alert (on/off), /ccheck effect <name> (indication), /ccheck size <20-48>, /ccheck channel <Master|SFX>")
+        print(CHAT_PREFIX .. "/ccheck (show/hide), /ccheck config or /ccheck options (the Edit Mode options window), /ccheck reset (show hidden items), /ccheck move (reset position), /ccheck debug (list consumables), /ccheck sound <name> (alert sound), /ccheck test (preview), /ccheck interval <5-60>, /ccheck alert (on/off), /ccheck anim (animations on/off), /ccheck effect <name> (indication), /ccheck size <20-48>, /ccheck channel <Master|SFX>")
     end
     Refresh()
 end
@@ -2749,6 +3913,7 @@ frame:SetScript("OnEvent", function(self, event, arg1)
         db.scale = math.max(0.5, math.min(2, db.scale))
         db.locked = db.locked == true
         db.hideInRest = db.hideInRest == true
+        db.animations = db.animations ~= false
         db.panelPoint = validPoint(db.panelPoint) and db.panelPoint or "CENTER"
         db.panelX = tonumber(db.panelX) or -300
         db.panelY = tonumber(db.panelY) or 120
@@ -2794,6 +3959,7 @@ frame:SetScript("OnEvent", function(self, event, arg1)
         elementSelected = false
         hideSnapPreview()
         hideConfigWindows()
+        Anim.OnCombatStart()
         updateDisplay()
         -- The icons stay visible but greyed out while in combat.
         for _, button in ipairs(buttons) do
@@ -2810,7 +3976,7 @@ frame:SetScript("OnEvent", function(self, event, arg1)
                 button:EnableMouse(true)
             end
         end
-        if pendingRefresh then
+        if pendingRefresh or Anim.OnCombatEnd() then
             Refresh()
         end
         syncEditMode()

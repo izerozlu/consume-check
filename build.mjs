@@ -9,9 +9,10 @@
 //   node build.mjs --to 1.4.4   set an exact version (no bump)
 //   node build.mjs --dry-run    show the version change without touching anything
 //
-// The archive contains everything the game loads (.toc, .lua and the Edit Mode
-// textures) inside a ConsumeCheck/ folder, with dev docs, this script,
-// repository assets, the git metadata and the previous archive excluded.
+// The archive contains everything the game loads (.toc, .lua, the Edit Mode
+// textures and the Fx animation textures) inside a ConsumeCheck/ folder, with
+// dev docs, this script, repository assets, the git metadata and the previous
+// archive excluded.
 
 import { readFileSync, writeFileSync, rmSync } from "node:fs";
 import { execFileSync } from "node:child_process";
@@ -55,6 +56,11 @@ const EXPECTED = [
   `${ADDON_NAME}/Textures/Editmode/editmodeuihighlightbackground.blp`,
   `${ADDON_NAME}/Textures/Editmode/editmodeuiselectedbackground.blp`,
   `${ADDON_NAME}/Textures/Editmode/editmodeuivertical.blp`,
+  `${ADDON_NAME}/Textures/Fx/`,
+  `${ADDON_NAME}/Textures/Fx/fx_glint.tga`,
+  `${ADDON_NAME}/Textures/Fx/fx_mote.tga`,
+  `${ADDON_NAME}/Textures/Fx/fx_ring.tga`,
+  `${ADDON_NAME}/Textures/Fx/fx_streak.tga`,
 ];
 
 function parseArgs(argv) {
