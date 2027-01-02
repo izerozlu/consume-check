@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.18 - Game Version 1.60.2
+
+_2027-01-02_
+
+### Fixed
+
+- **Disappearing item tooltips**: routine refreshes (15-second backup check, bag/aura/item events) no longer hide the item tooltip you are hovering; only ConsumeCheck's own Edit Mode hover tooltip is closed
+
 ## 1.4.17 - Game Version 1.60.2
 
 _2026-01-01_

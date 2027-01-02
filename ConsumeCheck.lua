@@ -1066,9 +1066,24 @@ end
 
 local function hideHoverTooltip()
     local tooltip = _G.GameTooltip
-    if type(tooltip) == "table" and type(tooltip.Hide) == "function" then
-        pcall(tooltip.Hide, tooltip)
+    if type(tooltip) ~= "table" or type(tooltip.Hide) ~= "function" then
+        return
     end
+    -- Only hide the Edit Mode hover tooltip this addon owns. updateDisplay runs
+    -- on every refresh (15 s ticker, bag/aura/item events), so an unguarded
+    -- Hide closed item tooltips while the player was still hovering them.
+    if type(tooltip.IsOwned) == "function" then
+        if not (anchor and tooltip:IsOwned(anchor)) then
+            return
+        end
+    elseif type(tooltip.GetOwner) == "function" then
+        if not (anchor and tooltip:GetOwner() == anchor) then
+            return
+        end
+    else
+        return
+    end
+    pcall(tooltip.Hide, tooltip)
 end
 
 -- Applies the Edit Mode visuals: the selection box (blue while unselected,
